@@ -13,6 +13,7 @@
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-4">
         <div class="lg:col-span-2 space-y-6">
             <div class="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8">
+                @include('partials.book-cover', ['buku' => $buku, 'class' => 'w-32 h-44 sm:w-40 sm:h-56 mb-5'])
                 <div class="flex flex-wrap justify-between items-start gap-3">
                     <div>
                         <span class="px-2.5 py-1 text-[11px] font-bold bg-blue-100 text-blue-700 rounded-full">{{ $buku->kategori }}</span>

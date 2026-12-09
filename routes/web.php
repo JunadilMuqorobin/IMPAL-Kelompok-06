@@ -2,7 +2,9 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BukuController;
+use App\Http\Controllers\LanggananPremiumController;
 use App\Http\Controllers\MemberController;
+use App\Http\Controllers\PembayaranDendaController;
 use Illuminate\Support\Facades\Route;
 
 // Landing Page
@@ -41,6 +43,15 @@ Route::middleware(['auth:admin'])->group(function () {
     Route::delete('/admin/books/{buku}', [BukuController::class, 'adminDestroy'])->name('admin.books.destroy');
     Route::patch('/admin/books/{buku}/status', [BukuController::class, 'updateStatus'])->name('admin.books.status');
     Route::post('/admin/books/{buku}/return', [BukuController::class, 'returnBook'])->name('admin.books.return');
+
+    // Sisi Admin: Monitoring Transaksi Premium (Read-Only tanpa konfirmasi manual)
+    Route::get('/admin/monitoring/premium', [LanggananPremiumController::class, 'adminMonitoring'])->name('admin.premium.monitoring');
+
+    // Pembayaran Denda - Admin
+    Route::get('/admin/denda', [PembayaranDendaController::class, 'index'])->name('denda.index');
+    Route::get('/admin/denda/bayar', [PembayaranDendaController::class, 'create'])->name('denda.create');
+    Route::post('/admin/denda/bayar', [PembayaranDendaController::class, 'store'])->name('denda.store');
+    Route::get('/admin/denda/{idDenda}', [PembayaranDendaController::class, 'show'])->name('denda.show');
 });
 
 // Katalog & Transaksi Buku - Member
@@ -59,4 +70,8 @@ Route::middleware(['auth:member'])->group(function () {
 
     Route::post('/member/bookings/{booking}/claim', [BukuController::class, 'claimReservation'])->name('member.bookings.claim');
     Route::post('/member/bookings/{booking}/cancel', [BukuController::class, 'cancelReservation'])->name('member.bookings.cancel');
+
+    // Sisi Member: Self-Service Upgrade & Pembayaran Cashless
+    Route::get('/member/upgrade-premium', [LanggananPremiumController::class, 'index'])->name('member.premium.index');
+    Route::post('/member/upgrade-premium', [LanggananPremiumController::class, 'store'])->name('member.premium.store');
 });

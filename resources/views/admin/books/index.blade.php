@@ -52,6 +52,7 @@
             <table class="w-full text-left text-sm">
                 <thead class="bg-slate-50 text-slate-400 uppercase text-xs font-semibold">
                     <tr>
+                        <th class="p-4">Cover</th>
                         <th class="p-4">ID</th>
                         <th class="p-4">Judul</th>
                         <th class="p-4">Pengarang</th>
@@ -64,6 +65,7 @@
                 <tbody class="divide-y divide-slate-100">
                     @forelse($buku as $item)
                         <tr class="hover:bg-slate-50/70">
+                            <td class="p-4">@include('partials.book-cover', ['buku' => $item, 'class' => 'w-12 h-16'])</td>
                             <td class="p-4 font-mono text-xs text-slate-500">{{ $item->idBuku }}</td>
                             <td class="p-4 font-semibold text-slate-800">{{ $item->judul }}</td>
                             <td class="p-4 text-slate-600">{{ $item->pengarang }}</td>

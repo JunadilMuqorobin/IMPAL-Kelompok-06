@@ -52,6 +52,7 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
         @forelse($buku as $item)
             <a href="{{ route('member.books.show', $item->idBuku) }}" class="bg-white rounded-2xl border border-slate-200 p-5 hover:border-blue-300 hover:shadow-md transition flex flex-col justify-between">
+                @include('partials.book-cover', ['buku' => $item, 'class' => 'w-full h-44 mb-4'])
                 <div class="space-y-2">
                     <div class="flex justify-between items-center gap-2">
                         <span class="px-2.5 py-0.5 text-[10px] font-bold bg-blue-100 text-blue-700 rounded-full">{{ $item->kategori }}</span>

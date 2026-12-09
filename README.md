@@ -94,6 +94,8 @@ npm install
 npm run build
 ```
 
+> **Cover buku:** folder `public/covers` sudah disiapkan (berisi `.gitignore`, sehingga gambar yang di-upload tidak ikut di-commit). Pastikan folder tersebut dapat ditulis oleh web server. Set `APP_URL` di `.env` sesuai alamat aplikasi agar URL cover benar. Kolom `cover` sudah ditambahkan ke `database/db_bukubook.sql`; jika database sudah dibuat sebelumnya, jalankan sekali: `ALTER TABLE buku ADD cover VARCHAR(255) NULL AFTER rating;`
+
 Jalankan server development:
 
 ```powershell

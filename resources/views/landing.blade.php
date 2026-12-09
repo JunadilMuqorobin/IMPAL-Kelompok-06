@@ -24,7 +24,7 @@
                 <a href="{{ route('login') }}" class="px-5 py-2 text-sm font-semibold text-blue-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition">
                     Masuk
                 </a>
-                <a href="{{ route('login') }}" class="px-5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-md transition">
+                <a href="{{ route('signup') }}" class="px-5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-md transition">
                     Daftar Member
                 </a>
                 <a href="{{ route('admin.login') }}" class="px-4 py-2 text-xs font-semibold text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg transition border border-slate-300">

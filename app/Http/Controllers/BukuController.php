@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class BukuController extends Controller
@@ -40,7 +41,10 @@ class BukuController extends Controller
             'judul' => 'required|string|max:150',
             'pengarang' => 'required|string|max:100',
             'kategori' => 'required|string|max:50',
+            'cover' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
+
+        $data['cover'] = $this->storeCover($request);
 
         return $this->handle(function () use ($data) {
             DB::transaction(function () use ($data) {
@@ -51,6 +55,7 @@ class BukuController extends Controller
                     'kategori' => $data['kategori'],
                     'status' => 'Tersedia',
                     'rating' => '0.0',
+                    'cover' => $data['cover'],
                 ]);
             });
         }, 'Buku baru berhasil ditambahkan.', 'admin.books.index');
@@ -78,9 +83,11 @@ class BukuController extends Controller
             'judul' => 'required|string|max:150',
             'pengarang' => 'required|string|max:100',
             'kategori' => 'required|string|max:50',
+            'cover' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
         $buku = Buku::findOrFail($id);
+        $data['cover'] = $this->storeCover($request, $buku->cover);
         $buku->update($data);
 
         return redirect()->route('admin.books.index')->with('success', 'Data buku berhasil diperbarui.');
@@ -100,6 +107,7 @@ class BukuController extends Controller
                     $this->reject('Buku tidak dapat dihapus karena masih memiliki reservasi aktif.');
                 }
 
+                $this->deleteCover($buku->cover);
                 $buku->delete();
             });
         }, 'Buku berhasil dihapus.', 'admin.books.index');
@@ -458,6 +466,26 @@ class BukuController extends Controller
     /* ============================================================
      | HELPERS
      ============================================================ */
+
+    private function storeCover(Request $request, ?string $old = null): ?string
+    {
+        if (! $request->hasFile('cover')) {
+            return $old;
+        }
+
+        if ($old) {
+            $this->deleteCover($old);
+        }
+
+        return $request->file('cover')->store('', 'covers');
+    }
+
+    private function deleteCover(?string $cover): void
+    {
+        if ($cover) {
+            Storage::disk('covers')->delete($cover);
+        }
+    }
 
     private function filterBuku(Request $request, bool $denganRating): Builder
     {

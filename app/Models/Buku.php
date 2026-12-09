@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
 
 class Buku extends Model
 {
@@ -23,7 +24,13 @@ class Buku extends Model
         'kategori',
         'status',
         'rating',
+        'cover',
     ];
+
+    public function getCoverUrlAttribute(): ?string
+    {
+        return $this->cover ? Storage::disk('covers')->url($this->cover) : null;
+    }
 
     public function peminjamans()
     {
