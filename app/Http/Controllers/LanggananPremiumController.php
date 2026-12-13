@@ -284,7 +284,7 @@ class LanggananPremiumController extends Controller
         DB::beginTransaction();
         try {
             $countTrx = TransaksiPremium::count() + 1;
-            $idTransaksi = 'TP-' . str_pad($countTrx, 4, '0', STR_PAD_LEFT);
+            $idTransaksi = 'TP' . str_pad($countTrx, 4, '0', STR_PAD_LEFT);
 
             $waktuSekarang = Carbon::now();
             $masaBerlaku = Carbon::today()->addDays($durasiHari);

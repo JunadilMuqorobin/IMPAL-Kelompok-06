@@ -29,7 +29,11 @@ class Buku extends Model
 
     public function getCoverUrlAttribute(): ?string
     {
-        return $this->cover ? Storage::disk('covers')->url($this->cover) : null;
+        if (! $this->cover) {
+            return null;
+        }
+
+        return asset('storage/covers/' . ltrim($this->cover, '/'));
     }
 
     public function peminjamans()

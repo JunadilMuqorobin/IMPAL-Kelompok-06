@@ -5,6 +5,7 @@ use App\Http\Controllers\BukuController;
 use App\Http\Controllers\LanggananPremiumController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\PembayaranDendaController;
+use App\Http\Controllers\AdminController;
 use Illuminate\Support\Facades\Route;
 
 // Landing Page
@@ -28,9 +29,10 @@ Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 // Manajemen Buku - Admin
 Route::middleware(['auth:admin'])->group(function () {
-    Route::get('/admin/dashboard', function () {
-        return redirect()->route('admin.books.index');
-    })->name('admin.dashboard');
+    // Route::get('/admin/dashboard', function () {
+    //     return redirect()->route('admin.books.index');
+    // })->name('admin.dashboard');
+    Route::get('/admin/dashboard', [AdminController::class, 'dashboard'])->name('admin.dashboard');
 
     Route::get('/admin/books', [BukuController::class, 'adminIndex'])->name('admin.books.index');
     Route::get('/admin/books/create', [BukuController::class, 'adminCreate'])->name('admin.books.create');

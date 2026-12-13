@@ -49,11 +49,10 @@ return [
 
         'covers' => [
             'driver' => 'local',
-            'root' => public_path('covers'),
-            'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/covers',
+            'root' => storage_path('app/public/covers'),
+            'url' => env('APP_URL') . '/storage/covers',
             'visibility' => 'public',
             'throw' => false,
-            'report' => false,
         ],
 
         's3' => [

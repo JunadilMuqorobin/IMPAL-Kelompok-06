@@ -20,9 +20,23 @@
                 </a>
 
                 @if(Auth::guard('admin')->check())
-                    <div class="hidden md:flex items-center gap-4 text-sm font-medium">
-                        <a href="{{ route('admin.books.index') }}" class="hover:text-blue-600 transition">Daftar Buku</a>
-                        <a href="{{ route('admin.books.statistics') }}" class="hover:text-blue-600 transition">Statistik</a>
+                    <div class="hidden md:flex items-center gap-1.5 text-sm font-medium">
+                        <a href="{{ route('admin.dashboard') }}"
+                           class="px-3 py-1.5 rounded-xl transition {{ request()->routeIs('admin.dashboard') ? 'bg-blue-50 text-blue-600 font-semibold' : 'text-slate-600 hover:text-blue-600 hover:bg-slate-50' }}">
+                            Dashboard
+                        </a>
+                        <a href="{{ route('admin.books.index') }}"
+                           class="px-3 py-1.5 rounded-xl transition {{ request()->routeIs('admin.books.*') ? 'bg-blue-50 text-blue-600 font-semibold' : 'text-slate-600 hover:text-blue-600 hover:bg-slate-50' }}">
+                            Kelola Buku
+                        </a>
+                        <a href="{{ route('admin.premium.monitoring') }}"
+                           class="px-3 py-1.5 rounded-xl transition {{ request()->routeIs('admin.premium.*') ? 'bg-blue-50 text-blue-600 font-semibold' : 'text-slate-600 hover:text-blue-600 hover:bg-slate-50' }}">
+                            Monitoring Premium
+                        </a>
+                        <a href="{{ route('denda.index') }}"
+                           class="px-3 py-1.5 rounded-xl transition {{ request()->routeIs('denda.*') ? 'bg-blue-50 text-blue-600 font-semibold' : 'text-slate-600 hover:text-blue-600 hover:bg-slate-50' }}">
+                            Pembayaran Denda
+                        </a>
                     </div>
                 @else
                     <div class="hidden md:flex items-center gap-4 text-sm font-medium">
@@ -36,8 +50,12 @@
 
             <div class="flex items-center gap-3">
                 <div class="text-right hidden sm:block">
-                    <p class="text-xs text-slate-400">Masuk sebagai</p>
-                    <p class="text-sm font-semibold text-slate-800">{{ Auth::guard('admin')->check() ? Auth::guard('admin')->user()->nama : Auth::guard('member')->user()->nama }}</p>
+                    <p class="text-xs text-slate-400">
+                        {{ Auth::guard('admin')->check() ? 'Admin Perpustakaan' : 'Masuk sebagai' }}
+                    </p>
+                    <p class="text-sm font-semibold text-slate-800">
+                        {{ Auth::guard('admin')->check() ? Auth::guard('admin')->user()->nama : Auth::guard('member')->user()->nama }}
+                    </p>
                 </div>
                 <form action="{{ route('logout') }}" method="POST">
                     @csrf
@@ -45,6 +63,15 @@
                 </form>
             </div>
         </div>
+
+        @if(Auth::guard('admin')->check())
+            <div class="md:hidden border-t border-slate-100 px-4 py-2 flex items-center gap-2 overflow-x-auto text-xs font-semibold">
+                <a href="{{ route('admin.dashboard') }}" class="px-3 py-1.5 rounded-lg shrink-0 {{ request()->routeIs('admin.dashboard') ? 'bg-blue-50 text-blue-600' : 'text-slate-600' }}">Dashboard</a>
+                <a href="{{ route('admin.books.index') }}" class="px-3 py-1.5 rounded-lg shrink-0 {{ request()->routeIs('admin.books.*') ? 'bg-blue-50 text-blue-600' : 'text-slate-600' }}">Kelola Buku</a>
+                <a href="{{ route('admin.premium.monitoring') }}" class="px-3 py-1.5 rounded-lg shrink-0 {{ request()->routeIs('admin.premium.*') ? 'bg-blue-50 text-blue-600' : 'text-slate-600' }}">Monitoring Premium</a>
+                <a href="{{ route('denda.index') }}" class="px-3 py-1.5 rounded-lg shrink-0 {{ request()->routeIs('denda.*') ? 'bg-blue-50 text-blue-600' : 'text-slate-600' }}">Pembayaran Denda</a>
+            </div>
+        @endif
     </nav>
 
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-grow w-full space-y-6">

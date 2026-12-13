@@ -3,9 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\PembayaranDenda;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Carbon\Carbon;
 
 class PembayaranDendaController extends Controller
 {
@@ -32,12 +32,19 @@ class PembayaranDendaController extends Controller
     // Menampilkan form pembayaran denda untuk peminjaman yang terlambat
     public function create()
     {
+        // Sinkronkan peminjaman aktif yang melewati batas kembali menjadi 'Terlambat'
+        DB::table('peminjaman')
+            ->where('statusPengembalian', 'Dipinjam')
+            ->whereDate('batasKembali', '<', Carbon::today()->toDateString())
+            ->update(['statusPengembalian' => 'Terlambat']);
+
         // Mengambil data peminjaman yang statusnya 'Terlambat'
         $peminjamanTerlambat = DB::table('peminjaman')
             ->join('member', 'peminjaman.idMember', '=', 'member.idMember')
             ->join('buku', 'peminjaman.idBuku', '=', 'buku.idBuku')
             ->where('peminjaman.statusPengembalian', 'Terlambat')
             ->select('peminjaman.*', 'member.nama as namaMember', 'buku.judul as judulBuku')
+            ->orderBy('peminjaman.batasKembali', 'asc')
             ->get();
 
         return view('denda.create', compact('peminjamanTerlambat'));
@@ -54,34 +61,40 @@ class PembayaranDendaController extends Controller
 
         $peminjaman = DB::table('peminjaman')->where('idPeminjaman', $request->idPeminjaman)->first();
 
-        // Hitung selisih hari keterlambatan (asumsi denda Rp 5.000 / hari sesuai data dump)
-        $batasKembali = Carbon::parse($peminjaman->batasKembali);
-        $tanggalKembali = $peminjaman->tanggalKembali ? Carbon::parse($peminjaman->tanggalKembali) : Carbon::now();
-        
-        $hariTerlambat = $tanggalKembali->greaterThan($batasKembali) 
-            ? $batasKembali->diffInDays($tanggalKembali) 
-            : 0;
+        // Hitung selisih hari keterlambatan (tarif denda Rp 5.000 / hari)
+        $batasKembali = Carbon::parse($peminjaman->batasKembali)->startOfDay();
+        $tanggalKembali = $peminjaman->tanggalKembali
+            ? Carbon::parse($peminjaman->tanggalKembali)->startOfDay()
+            : Carbon::today();
+
+        $hariTerlambat = $tanggalKembali->greaterThan($batasKembali)
+            ? max(1, (int) $batasKembali->diffInDays($tanggalKembali))
+            : 1;
 
         $tarifPerHari = 5000;
         $totalDenda = $hariTerlambat * $tarifPerHari;
 
         // Validasi kecukupan pembayaran
         if ($request->jumlahBayar < $totalDenda) {
-            return back()->withErrors(['jumlahBayar' => 'Nominal bayar kurang dari total denda (Rp ' . number_format($totalDenda, 0, ',', '.') . ').'])->withInput();
+            return back()->withErrors([
+                'jumlahBayar' => 'Nominal bayar kurang dari total denda (Rp ' . number_format($totalDenda, 0, ',', '.') . ').'
+            ])->withInput();
         }
 
         $kembalian = $request->jumlahBayar - $totalDenda;
 
         // Generate ID Denda otomatis (DND01, DND02, dst.)
-        $lastDenda = DB::table('pembayaran_denda')->orderBy('idDenda', 'desc')->first();
+        $lastDenda = DB::table('pembayaran_denda')
+            ->whereRaw("idDenda REGEXP '^DND[0-9]+$'")
+            ->orderByRaw('CAST(SUBSTRING(idDenda, 4) AS UNSIGNED) DESC')
+            ->first();
         $nextNumber = $lastDenda ? ((int) substr($lastDenda->idDenda, 3)) + 1 : 1;
         $idDenda = 'DND' . str_pad($nextNumber, 2, '0', STR_PAD_LEFT);
 
-        // Ambil ID Admin yang sedang login (fallback ke ADM01 jika belum pakai guard admin)
         $idAdmin = auth()->guard('admin')->id() ?? 'ADM01';
         $waktuSekarang = Carbon::now();
 
-        DB::transaction(function () use ($idDenda, $request, $idAdmin, $hariTerlambat, $totalDenda, $kembalian, $waktuSekarang) {
+        DB::transaction(function () use ($idDenda, $request, $peminjaman, $idAdmin, $hariTerlambat, $totalDenda, $kembalian, $waktuSekarang) {
             // 1. Simpan ke tabel pembayaran_denda
             PembayaranDenda::create([
                 'idDenda' => $idDenda,
@@ -103,12 +116,24 @@ class PembayaranDendaController extends Controller
                     'tanggalKembali' => $waktuSekarang->toDateString(),
                 ]);
 
-            // 3. Buat catatan di tabel struk
-            // $lastStruk = DB::table('struk')->orderBy('idStruk', 'desc')->first();
-            // $nextStrukNum = $lastStruk ? ((int) substr($lastStruk->idStruk, 1)) + 1 : 1;
-            // $idStruk = 'S' . str_pad($nextStrukNum, 3, '0', STR_PAD_LEFT);
-            // $noReferensi = 'REF-DENDA-' . str_pad($nextStrukNum, 3, '0', STR_PAD_LEFT);
+            // 3. Sinkronkan status buku (jika ada antrean booking aktif -> Dibooking, jika tidak -> Tersedia)
+            $adaPinjamanLain = DB::table('peminjaman')
+                ->where('idBuku', $peminjaman->idBuku)
+                ->whereIn('statusPengembalian', ['Dipinjam', 'Terlambat'])
+                ->exists();
 
+            $adaBookingAktif = DB::table('booking')
+                ->where('idBuku', $peminjaman->idBuku)
+                ->where('statusBooking', 'Aktif')
+                ->exists();
+
+            $statusBukuBaru = $adaPinjamanLain ? 'Dipinjam' : ($adaBookingAktif ? 'Dibooking' : 'Tersedia');
+
+            DB::table('buku')
+                ->where('idBuku', $peminjaman->idBuku)
+                ->update(['status' => $statusBukuBaru]);
+
+            // 4. Buat catatan di tabel struk
             $lastStruk = DB::table('struk')
                 ->select('idStruk')
                 ->whereRaw("idStruk REGEXP '^S[0-9]+$'")
@@ -121,6 +146,7 @@ class PembayaranDendaController extends Controller
 
             $idStruk = 'S' . str_pad($nextStrukNum, 3, '0', STR_PAD_LEFT);
             $noReferensi = 'REF-DENDA-' . str_pad($nextStrukNum, 3, '0', STR_PAD_LEFT);
+
             DB::table('struk')->insert([
                 'idStruk' => $idStruk,
                 'noReferensi' => $noReferensi,
@@ -133,7 +159,7 @@ class PembayaranDendaController extends Controller
             ]);
         });
 
-        return redirect()->route('denda.index')->with('success', 'Pembayaran denda berhasil dicatat dan struk diterbitkan.');
+        return redirect()->route('denda.index')->with('success', 'Pembayaran denda berhasil dicatat, buku dikembalikan, dan struk diterbitkan.');
     }
 
     // Menampilkan detail pembayaran & struk
@@ -158,7 +184,7 @@ class PembayaranDendaController extends Controller
             )
             ->first();
 
-        if (!$detail) {
+        if (! $detail) {
             abort(404);
         }
 

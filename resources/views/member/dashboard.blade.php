@@ -16,13 +16,15 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex justify-between items-center">
             <div class="flex items-center gap-5">
                 <a href="{{ route('member.dashboard') }}" class="flex items-center gap-2">
-                    {{-- <div class="bg-blue-600 text-white font-bold px-2.5 py-1 rounded-lg text-lg">BB</div> --}}
                     <div><img src="{{ asset('images/logobbnew.jpeg') }}" alt="Logo BukuBook" class="h-9 w-9 object-contain"></div>
                     <span class="text-xl font-bold text-blue-600">BukuBook</span>
                 </a>
-                <a href="{{ route('member.books.index') }}" class="text-sm font-semibold text-slate-600 hover:text-blue-600 transition">
-                    Katalog Buku
-                </a>
+                <div class="hidden md:flex items-center gap-4 text-sm font-medium text-slate-600">
+                    <a href="{{ route('member.books.index') }}" class="hover:text-blue-600 transition">Katalog</a>
+                    <a href="{{ route('member.books.borrowed') }}" class="hover:text-blue-600 transition">Buku Saya</a>
+                    <a href="{{ route('member.books.reservations') }}" class="hover:text-blue-600 transition">Reservasi</a>
+                    <a href="{{ route('member.books.reviews') }}" class="hover:text-blue-600 transition">Ulasan Saya</a>
+                </div>
             </div>
 
             <!-- Profile & Logout Bar -->
@@ -55,6 +57,28 @@
 
     <!-- Main Container -->
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-grow w-full space-y-8">
+
+        <!-- Peringatan Keterlambatan & Denda (Informasi Only - Bayar ke Admin) -->
+        @if($jumlahTerlambat > 0)
+            <div class="bg-rose-50 border border-rose-200 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="space-y-1">
+                    <div class="flex items-center gap-2">
+                        <span class="px-2.5 py-0.5 bg-rose-600 text-white text-xs font-bold rounded-full">TERLAMBAT</span>
+                        <h2 class="text-sm sm:text-base font-bold text-rose-900">
+                            Anda memiliki {{ $jumlahTerlambat }} peminjaman melewati batas pengembalian
+                        </h2>
+                    </div>
+                    <p class="text-xs sm:text-sm text-rose-700">
+                        Pembayaran denda tidak tersedia secara online. Silakan datang langsung menemui <strong>Admin Perpustakaan</strong> untuk mengembalikan buku dan melunasi denda.
+                    </p>
+                </div>
+                <div class="bg-white border border-rose-200 rounded-xl px-4 py-3 text-left sm:text-right shrink-0">
+                    <p class="text-[11px] font-semibold uppercase text-slate-400">Total Denda Berjalan</p>
+                    <p class="text-xl font-extrabold text-rose-600">Rp {{ number_format($totalDendaAktif, 0, ',', '.') }}</p>
+                    <p class="text-[11px] text-slate-400">Tarif Rp 5.000 / hari</p>
+                </div>
+            </div>
+        @endif
 
         <!-- Welcome Banner -->
         <div class="bg-gradient-to-r from-blue-600 via-blue-700 to-indigo-800 rounded-3xl p-6 sm:p-8 text-white shadow-lg relative overflow-hidden flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
@@ -134,19 +158,19 @@
                 <button @click="activeTab = 'peminjaman'" 
                     :class="activeTab === 'peminjaman' ? 'border-blue-600 text-blue-600 font-bold' : 'border-transparent text-slate-400 hover:text-slate-600 font-medium'"
                     class="pb-4 border-b-2 text-sm transition whitespace-nowrap flex items-center gap-2">
-                    <span></span> Peminjaman Aktif Saya ({{ $peminjamanAktif->count() }})
+                    Peminjaman Aktif Saya ({{ $peminjamanAktif->count() }})
                 </button>
 
                 <button @click="activeTab = 'booking'" 
                     :class="activeTab === 'booking' ? 'border-blue-600 text-blue-600 font-bold' : 'border-transparent text-slate-400 hover:text-slate-600 font-medium'"
                     class="pb-4 border-b-2 text-sm transition whitespace-nowrap flex items-center gap-2">
-                    <span></span> Antrean Booking ({{ $bookingAktif->count() }})
+                    Antrean Booking ({{ $bookingAktif->count() }})
                 </button>
 
                 <button @click="activeTab = 'katalog'" 
                     :class="activeTab === 'katalog' ? 'border-blue-600 text-blue-600 font-bold' : 'border-transparent text-slate-400 hover:text-slate-600 font-medium'"
                     class="pb-4 border-b-2 text-sm transition whitespace-nowrap flex items-center gap-2">
-                    <span></span> Jelajah Katalog Buku
+                    Jelajah Katalog Buku
                 </button>
             </div>
 
@@ -161,18 +185,35 @@
                                     <th class="p-4">Tanggal Pinjam</th>
                                     <th class="p-4">Batas Pengembalian</th>
                                     <th class="p-4">Status</th>
+                                    <th class="p-4">Informasi Denda</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100">
                                 @foreach($peminjamanAktif as $item)
-                                    <tr class="hover:bg-slate-50/80 transition">
+                                    <tr class="transition {{ $item->isTerlambat ? 'bg-rose-50/40 hover:bg-rose-50/70' : 'hover:bg-slate-50/80' }}">
                                         <td class="p-4 font-semibold text-slate-800">{{ $item->buku->judul }}</td>
                                         <td class="p-4">{{ $item->tanggalPinjam }}</td>
-                                        <td class="p-4 text-blue-600 font-medium">{{ $item->batasKembali }}</td>
+                                        <td class="p-4 font-medium {{ $item->isTerlambat ? 'text-rose-600 font-bold' : 'text-blue-600' }}">
+                                            {{ $item->batasKembali }}
+                                        </td>
                                         <td class="p-4">
-                                            <span class="px-2.5 py-1 bg-emerald-100 text-emerald-700 text-xs font-semibold rounded-full">
-                                                {{ $item->statusPengembalian }}
-                                            </span>
+                                            @if($item->isTerlambat)
+                                                <span class="px-2.5 py-1 bg-rose-100 text-rose-700 text-xs font-bold rounded-full">
+                                                    Terlambat ({{ $item->hariTerlambat }} Hari)
+                                                </span>
+                                            @else
+                                                <span class="px-2.5 py-1 bg-emerald-100 text-emerald-700 text-xs font-semibold rounded-full">
+                                                    {{ $item->statusPengembalian }}
+                                                </span>
+                                            @endif
+                                        </td>
+                                        <td class="p-4">
+                                            @if($item->isTerlambat)
+                                                <p class="font-bold text-rose-600">Rp {{ number_format($item->nominalDenda, 0, ',', '.') }}</p>
+                                                <p class="text-[11px] text-slate-500">Bayar langsung ke Admin Perpustakaan</p>
+                                            @else
+                                                <span class="text-xs text-slate-400">Tidak ada denda</span>
+                                            @endif
                                         </td>
                                     </tr>
                                 @endforeach
@@ -194,7 +235,7 @@
                 @if(!$member->isPremium)
                     <div class="p-6 bg-amber-50 border border-amber-200 rounded-2xl text-amber-800 text-sm space-y-2">
                         <p class="font-bold">🔒 Fitur Booking Khusus Member Premium</p>
-                        <p class="text-xs">Fitur booking digunakan untuk melakukan pemesanan prioritas saat buku favoritmu sedang dipinjam oleh orang lain. Upgrade akun kamu di Kasir POS untuk mengaktifkan fitur ini.</p>
+                        <p class="text-xs">Fitur booking digunakan untuk melakukan pemesanan prioritas saat buku favoritmu sedang dipinjam oleh orang lain. Upgrade akun kamu untuk mengaktifkan fitur ini.</p>
                     </div>
                 @elseif($bookingAktif->count() > 0)
                     <div class="overflow-x-auto">

@@ -1,76 +1,78 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Input Pembayaran Denda - Bukubook</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-</head>
-<body class="bg-gray-50 text-gray-800 p-6 md:p-10">
-    <div class="max-w-xl mx-auto bg-white p-6 md:p-8 rounded-lg shadow-sm border border-gray-200">
-        <div class="flex items-center justify-between mb-6">
-            <h1 class="text-xl font-bold text-gray-900">Form Pembayaran Denda</h1>
-            <a href="{{ route('denda.index') }}" class="text-sm text-gray-500 hover:text-gray-800">&larr; Kembali</a>
+@extends('layouts.app')
+
+@section('title', 'Input Pembayaran Denda')
+
+@section('content')
+    <div class="max-w-2xl mx-auto bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 space-y-6">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+            <div>
+                <h1 class="text-xl font-extrabold text-slate-900">Input Pembayaran Denda Member</h1>
+                <p class="text-xs text-slate-500 mt-0.5">Pelunasan denda otomatis mengembalikan status peminjaman & buku.</p>
+            </div>
+            <a href="{{ route('denda.index') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-800">
+                ← Kembali
+            </a>
         </div>
 
-        @if ($errors->any())
-            <div class="mb-4 p-4 bg-red-50 border border-red-200 text-red-700 rounded-md text-sm">
-                <ul class="list-disc pl-5 space-y-1">
-                    @foreach ($errors->all() as $error)
-                        <li>{{ $error }}</li>
-                    @endforeach
-                </ul>
-            </div>
-        @endif
-
-        <form action="{{ route('denda.store') }}" method="POST" class="space-y-4 text-sm">
+        <form action="{{ route('denda.store') }}" method="POST" class="space-y-5 text-sm">
             @csrf
 
             <div>
-                <label for="idPeminjaman" class="block font-medium text-gray-700 mb-1">Pilih Peminjaman Terlambat</label>
-                <select id="idPeminjaman" name="idPeminjaman" required class="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:border-gray-900">
-                    <option value="" data-hari="0" data-denda="0">-- Pilih Data Peminjaman --</option>
+                <label for="idPeminjaman" class="block text-xs font-semibold text-slate-600 mb-1.5">Pilih Peminjaman Terlambat</label>
+                <select id="idPeminjaman" name="idPeminjaman" required
+                        class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-600">
+                    <option value="" data-hari="0" data-denda="0">-- Pilih Data Peminjaman Terlambat --</option>
+                    @php
+                        $selectedPinjam = old('idPeminjaman', request('idPeminjaman'));
+                    @endphp
                     @foreach ($peminjamanTerlambat as $pinjam)
                         @php
-                            $batas = \Carbon\Carbon::parse($pinjam->batasKembali);
-                            $kembali = $pinjam->tanggalKembali ? \Carbon\Carbon::parse($pinjam->tanggalKembali) : \Carbon\Carbon::now();
-                            $hari = $kembali->greaterThan($batas) ? $batas->diffInDays($kembali) : 0;
+                            $batas = \Carbon\Carbon::parse($pinjam->batasKembali)->startOfDay();
+                            $kembali = $pinjam->tanggalKembali ? \Carbon\Carbon::parse($pinjam->tanggalKembali)->startOfDay() : \Carbon\Carbon::today();
+                            $hari = $kembali->greaterThan($batas) ? max(1, (int) $batas->diffInDays($kembali)) : 1;
                             $denda = $hari * 5000;
                         @endphp
-                        <option value="{{ $pinjam->idPeminjaman }}" data-hari="{{ $hari }}" data-denda="{{ $denda }}" {{ old('idPeminjaman') == $pinjam->idPeminjaman ? 'selected' : '' }}>
-                            {{ $pinjam->idPeminjaman }} - {{ $pinjam->namaMember }} ({{ $pinjam->judulBuku }})
+                        <option value="{{ $pinjam->idPeminjaman }}"
+                                data-hari="{{ $hari }}"
+                                data-denda="{{ $denda }}"
+                                @selected($selectedPinjam == $pinjam->idPeminjaman)>
+                            {{ $pinjam->idPeminjaman }} - {{ $pinjam->namaMember }} ({{ $pinjam->judulBuku }} • Jatuh tempo {{ $pinjam->batasKembali }})
                         </option>
                     @endforeach
                 </select>
             </div>
 
-            <div class="grid grid-cols-2 gap-4 p-4 bg-gray-50 rounded-md border border-gray-200">
+            <div class="grid grid-cols-2 gap-4 p-4 bg-slate-50 rounded-2xl border border-slate-200">
                 <div>
-                    <span class="block text-xs text-gray-500">Keterlambatan</span>
-                    <span id="infoHari" class="text-base font-semibold text-gray-900">0 Hari</span>
+                    <span class="block text-xs text-slate-500">Durasi Keterlambatan</span>
+                    <span id="infoHari" class="text-lg font-extrabold text-slate-900">0 Hari</span>
                 </div>
                 <div>
-                    <span class="block text-xs text-gray-500">Total Denda (Rp 5.000/hari)</span>
-                    <span id="infoDenda" class="text-base font-bold text-red-600">Rp 0</span>
+                    <span class="block text-xs text-slate-500">Total Denda (Rp 5.000/hari)</span>
+                    <span id="infoDenda" class="text-lg font-extrabold text-rose-600">Rp 0</span>
                 </div>
             </div>
 
             <div>
-                <label for="metodePembayaran" class="block font-medium text-gray-700 mb-1">Metode Pembayaran</label>
-                <select id="metodePembayaran" name="metodePembayaran" required class="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:border-gray-900">
-                    <option value="Tunai" {{ old('metodePembayaran') == 'Tunai' ? 'selected' : '' }}>Tunai</option>
-                    <option value="QRIS" {{ old('metodePembayaran') == 'QRIS' ? 'selected' : '' }}>QRIS</option>
-                    <option value="Transfer E-Wallet" {{ old('metodePembayaran') == 'Transfer E-Wallet' ? 'selected' : '' }}>Transfer E-Wallet</option>
+                <label for="metodePembayaran" class="block text-xs font-semibold text-slate-600 mb-1.5">Metode Pembayaran</label>
+                <select id="metodePembayaran" name="metodePembayaran" required
+                        class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-600">
+                    <option value="Tunai" @selected(old('metodePembayaran') == 'Tunai')>Tunai</option>
+                    <option value="QRIS" @selected(old('metodePembayaran') == 'QRIS')>QRIS</option>
+                    <option value="Transfer E-Wallet" @selected(old('metodePembayaran') == 'Transfer E-Wallet')>Transfer E-Wallet</option>
                 </select>
             </div>
 
             <div>
-                <label for="jumlahBayar" class="block font-medium text-gray-700 mb-1">Nominal Bayar (Rp)</label>
-                <input type="number" id="jumlahBayar" name="jumlahBayar" value="{{ old('jumlahBayar') }}" min="0" required placeholder="Contoh: 10000" class="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:border-gray-900">
-                <p class="mt-1 text-xs text-gray-500">Estimasi Kembalian: <strong id="infoKembalian" class="text-gray-800">Rp 0</strong></p>
+                <label for="jumlahBayar" class="block text-xs font-semibold text-slate-600 mb-1.5">Nominal Bayar (Rp)</label>
+                <input type="number" id="jumlahBayar" name="jumlahBayar" value="{{ old('jumlahBayar') }}" min="0" required
+                       placeholder="Contoh: 10000"
+                       class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-600">
+                <p class="mt-1.5 text-xs text-slate-500">Estimasi Kembalian: <strong id="infoKembalian" class="text-emerald-600">Rp 0</strong></p>
             </div>
 
-            <button type="submit" class="w-full py-2.5 px-4 bg-gray-900 text-white font-medium rounded-md hover:bg-gray-800 transition">
+            <button type="submit"
+                    class="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl shadow-sm transition">
                 Proses Pembayaran & Terbitkan Struk
             </button>
         </form>
@@ -103,5 +105,4 @@
         inputBayar.addEventListener('input', hitungEstimasi);
         hitungEstimasi();
     </script>
-</body>
-</html>
+@endsection

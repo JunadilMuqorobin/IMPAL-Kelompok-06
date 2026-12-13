@@ -42,7 +42,17 @@
                 </div>
 
                 <div class="mt-6 pt-6 border-t border-slate-100">
-                    @if($buku->status === 'Tersedia')
+                    @if($pinjamanAktifSaya)
+                        <div class="p-4 rounded-2xl bg-blue-50 border border-blue-200 space-y-1">
+                            <p class="text-sm font-bold text-blue-800">Buku ini sedang Anda pinjam</p>
+                            <p class="text-xs text-blue-700">
+                                Batas pengembalian: <strong>{{ $pinjamanAktifSaya->batasKembali }}</strong>
+                                @if($pinjamanAktifSaya->statusPengembalian === 'Terlambat')
+                                    <span class="ml-1.5 px-2 py-0.5 bg-rose-100 text-rose-700 font-bold rounded-full">Terlambat</span>
+                                @endif
+                            </p>
+                        </div>
+                    @elseif($buku->status === 'Tersedia')
                         <p class="text-sm text-emerald-700 font-semibold mb-3">✓ Buku ini tersedia untuk dipinjam.</p>
                         <form method="POST" action="{{ route('member.books.borrow', $buku->idBuku) }}">
                             @csrf
