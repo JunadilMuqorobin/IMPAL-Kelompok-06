@@ -74,4 +74,12 @@ Route::middleware(['auth:member'])->group(function () {
     // Sisi Member: Self-Service Upgrade & Pembayaran Cashless
     Route::get('/member/upgrade-premium', [LanggananPremiumController::class, 'index'])->name('member.premium.index');
     Route::post('/member/upgrade-premium', [LanggananPremiumController::class, 'store'])->name('member.premium.store');
+
+    // Sisi Member: Self-Service Upgrade & Pembayaran Cashless (Midtrans Snap)
+    Route::get('/member/upgrade-premium', [LanggananPremiumController::class, 'index'])->name('member.premium.index');
+    Route::post('/member/upgrade-premium', [LanggananPremiumController::class, 'store'])->name('member.premium.store');
+    Route::post('/member/upgrade-premium/confirm', [LanggananPremiumController::class, 'confirmPayment'])->name('member.premium.confirm');
 });
+
+// Webhook Notifikasi Midtrans (Opsional jika diakses via domain publik / ngrok)
+Route::post('/midtrans/notification', [LanggananPremiumController::class, 'handleNotification'])->name('midtrans.notification');

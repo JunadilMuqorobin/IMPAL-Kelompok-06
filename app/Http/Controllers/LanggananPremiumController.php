@@ -11,6 +11,7 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 
 class LanggananPremiumController extends Controller
 {
@@ -27,7 +28,7 @@ class LanggananPremiumController extends Controller
             'nama'   => 'Premium 6 Bulan (Hemat 16.6%)',
             'harga'  => 100000,
             'durasi' => 180,
-        ]
+        ],
     ];
 
     /**
@@ -35,7 +36,6 @@ class LanggananPremiumController extends Controller
      */
     public function index()
     {
-        // Ambil member yang sedang login, atau fallback ke M001 saat pengujian langsung tanpa login
         $member = Auth::guard('member')->user() ?? Member::where('idMember', 'M001')->first();
 
         $riwayatMember = $member
@@ -53,13 +53,13 @@ class LanggananPremiumController extends Controller
     }
 
     /**
-     * Memproses checkout langganan cashless & auto-upgrade ke Premium
+     * Validasi form & membuat Snap Token Midtrans Sandbox sesuai metode yang dipilih
      */
     public function store(Request $request)
     {
-        // 1. Validasi Input Form Sisi User (Menangani TC-PRM-01, 02, 04, 06, 07)
+        // 1. Validasi Input Form Sisi User
         $validated = $request->validate([
-            'paketLangganan'   => ['required', 'string', 'in:1_bulan,6_bulan'],
+            'paketLangganan'   => ['required', 'string', 'in:' . implode(',', array_keys($this->daftarPaket))],
             'kodeVoucher'      => ['nullable', 'string', 'exists:diskon,kodeVoucher'],
             'metodePembayaran' => ['required', 'string', 'in:QRIS,Virtual Account,Transfer E-Wallet'],
             'nomorAkun'        => ['required', 'digits_between:10,14'],
@@ -75,28 +75,21 @@ class LanggananPremiumController extends Controller
             'syaratKetentuan.accepted'  => 'Anda wajib menyetujui Syarat & Ketentuan berlangganan.',
         ]);
 
-        // Ambil data member aktif
         $member = Auth::guard('member')->user() ?? Member::where('idMember', 'M001')->first();
 
         if (!$member) {
-            return back()->withErrors(['akun' => 'Sesi member tidak ditemukan. Silakan login terlebih dahulu.']);
+            return $this->errorResponse($request, ['akun' => ['Sesi member tidak ditemukan. Silakan login terlebih dahulu.']]);
         }
 
-        // 2. Validasi Aturan Bisnis: Cek apakah sudah Premium (Menangani TC-PRM-03)
+        // 2. Validasi Aturan Bisnis: Cek apakah sudah Premium
         if ($member->isPremium || $member->tipeMember === 'Premium') {
-            return back()
-                ->withInput()
-                ->withErrors([
-                    'akun' => 'Akun Anda saat ini sudah berstatus Member Premium.',
-                ]);
+            return $this->errorResponse($request, ['akun' => ['Akun Anda saat ini sudah berstatus Member Premium.']]);
         }
 
-        // Ambil detail harga & durasi paket dari server
         $paketTerpilih = $this->daftarPaket[$validated['paketLangganan']];
-        $biayaLangganan = (float) $paketTerpilih['harga'];
-        $durasiHari = (int) $paketTerpilih['durasi'];
+        $biayaLangganan = (int) $paketTerpilih['harga'];
 
-        // 3. Validasi Voucher & Masa Berlaku (Menangani TC-PRM-05)
+        // 3. Validasi Voucher & Masa Berlaku
         $diskon = null;
         $nominalDiskon = 0;
 
@@ -104,39 +97,190 @@ class LanggananPremiumController extends Controller
             $diskon = Diskon::where('kodeVoucher', $validated['kodeVoucher'])->first();
 
             if (Carbon::parse($diskon->tanggalKadaluarsa)->lt(Carbon::today())) {
-                return back()
-                    ->withInput()
-                    ->withErrors([
-                        'kodeVoucher' => 'Kode voucher sudah melewati batas masa berlaku.',
-                    ]);
+                return $this->errorResponse($request, ['kodeVoucher' => ['Kode voucher sudah melewati batas masa berlaku.']]);
             }
 
             if ($diskon->persenDiskon > 0) {
-                $nominalDiskon = ($diskon->persenDiskon / 100) * $biayaLangganan;
+                $nominalDiskon = (int) round(($diskon->persenDiskon / 100) * $biayaLangganan);
             } else {
-                $nominalDiskon = (float) $diskon->nominalPotongan;
+                $nominalDiskon = (int) $diskon->nominalPotongan;
             }
         }
 
-        $totalBayar = max(0, $biayaLangganan - $nominalDiskon);
+        $totalBayar = max(1000, $biayaLangganan - $nominalDiskon);
+        $orderId = 'BB-PRM-' . $member->idMember . '-' . time();
 
-        // 4. Hook Simulasi Payment Gateway (Nanti diganti API Midtrans / Xendit)
-        $gatewayResponse = $this->prosesSimulasiPaymentGateway(
-            $validated['metodePembayaran'],
-            $validated['nomorAkun'],
-            $totalBayar
-        );
+        // 4. Petakan 3 Kategori Dropdown Form ke Channel Resmi Midtrans Snap
+        $enabledPayments = match ($validated['metodePembayaran']) {
+            'QRIS'              => ['other_qris'],
+            'Virtual Account'   => ['bca_va', 'bni_va', 'bri_va', 'echannel', 'permata_va'],
+            'Transfer E-Wallet' => ['gopay', 'shopeepay'],
+        };
 
-        if (!$gatewayResponse['status']) {
-            return back()
-                ->withInput()
-                ->withErrors(['payment_gateway' => 'Pembayaran gagal diproses oleh Payment Gateway.']);
+        // 5. Request Snap Token ke Midtrans Sandbox API
+        $serverKey = config('services.midtrans.server_key');
+        $isProduction = config('services.midtrans.is_production', false);
+        $snapUrl = $isProduction
+            ? 'https://app.midtrans.com/snap/v1/transactions'
+            : 'https://app.sandbox.midtrans.com/snap/v1/transactions';
+
+        $payload = [
+            'transaction_details' => [
+                'order_id'     => $orderId,
+                'gross_amount' => $totalBayar,
+            ],
+            'enabled_payments' => $enabledPayments,
+            'item_details' => [
+                [
+                    'id'       => $validated['paketLangganan'],
+                    'price'    => $totalBayar,
+                    'quantity' => 1,
+                    'name'     => substr($paketTerpilih['nama'], 0, 50),
+                ],
+            ],
+            'customer_details' => [
+                'first_name' => $member->nama,
+                'email'      => $member->email,
+                'phone'      => $validated['nomorAkun'],
+            ],
+            'custom_field1' => $member->idMember,
+            'custom_field2' => $validated['paketLangganan'],
+            'custom_field3' => implode('|', [
+                $diskon ? $diskon->idDiskon : '',
+                $validated['metodePembayaran'],
+                $validated['nomorAkun'],
+            ]),
+        ];
+
+        $http = Http::withBasicAuth($serverKey, '')->acceptJson();
+        if (!$isProduction) {
+            $http = $http->withoutVerifying();
         }
 
-        // ID Admin sistem sebagai handler otomatis agar memenuhi Foreign Key db_bukubook
+        $response = $http->post($snapUrl, $payload);
+
+        if (!$response->successful() || empty($response->json('token'))) {
+            $msg = $response->json('error_messages.0') ?? 'Gagal terhubung ke Midtrans Sandbox. Periksa Server Key di .env.';
+            return $this->errorResponse($request, ['payment_gateway' => [$msg]], 500);
+        }
+
+        return response()->json([
+            'snap_token' => $response->json('token'),
+            'order_id'   => $orderId,
+        ]);
+    }
+
+    /**
+     * Verifikasi status pembayaran langsung ke Midtrans API & aktifkan Premium
+     */
+    public function confirmPayment(Request $request)
+    {
+        $request->validate([
+            'order_id' => ['required', 'string'],
+        ]);
+
+        $orderId = $request->input('order_id');
+        $hasil = $this->verifikasiDanAktifkanMidtrans($orderId);
+
+        if (!$hasil['status']) {
+            return response()->json([
+                'message' => $hasil['message'],
+            ], 422);
+        }
+
+        session()->flash('success', 'Pembayaran Midtrans berhasil terverifikasi! Akun Anda kini otomatis aktif sebagai Member Premium.');
+        session()->flash('struk_digital', $hasil['struk']);
+
+        return response()->json([
+            'redirect_url' => route('member.premium.index'),
+        ]);
+    }
+
+    /**
+     * Endpoint Webhook Notification dari server Midtrans (opsional)
+     */
+    public function handleNotification(Request $request)
+    {
+        $orderId = $request->input('order_id');
+        if (!$orderId) {
+            return response()->json(['message' => 'Invalid payload'], 400);
+        }
+
+        $this->verifikasiDanAktifkanMidtrans($orderId);
+        return response()->json(['message' => 'OK']);
+    }
+
+    /**
+     * Mengecek status asli transaksi ke Midtrans API & menyimpan ke database
+     */
+    private function verifikasiDanAktifkanMidtrans(string $orderId): array
+    {
+        $strukLama = Struk::where('noReferensi', $orderId)->first();
+        if ($strukLama) {
+            return [
+                'status' => true,
+                'struk'  => $strukLama->toArray(),
+            ];
+        }
+
+        $serverKey = config('services.midtrans.server_key');
+        $isProduction = config('services.midtrans.is_production', false);
+        $statusUrl = $isProduction
+            ? "https://api.midtrans.com/v2/{$orderId}/status"
+            : "https://api.sandbox.midtrans.com/v2/{$orderId}/status";
+
+        $http = Http::withBasicAuth($serverKey, '')->acceptJson();
+        if (!$isProduction) {
+            $http = $http->withoutVerifying();
+        }
+
+        $response = $http->get($statusUrl);
+        if (!$response->successful()) {
+            return [
+                'status'  => false,
+                'message' => 'Transaksi belum ditemukan di Midtrans.',
+            ];
+        }
+
+        $data = $response->json();
+        $transactionStatus = $data['transaction_status'] ?? '';
+        $fraudStatus = $data['fraud_status'] ?? 'accept';
+
+        $isPaid = ($transactionStatus === 'settlement')
+            || ($transactionStatus === 'capture' && $fraudStatus === 'accept');
+
+        if (!$isPaid) {
+            return [
+                'status'  => false,
+                'message' => "Status pembayaran di Midtrans saat ini: {$transactionStatus}. Silakan selesaikan pembayaran terlebih dahulu.",
+            ];
+        }
+
+        $idMember = $data['custom_field1'] ?? null;
+        $kodePaket = $data['custom_field2'] ?? '1_bulan';
+        $metaParts = explode('|', $data['custom_field3'] ?? '');
+        $idDiskon = !empty($metaParts[0]) ? $metaParts[0] : null;
+        $metodeForm = $metaParts[1] ?? 'Midtrans';
+        $nomorAkun = $metaParts[2] ?? '-';
+
+        $member = Member::where('idMember', $idMember)->first();
+        if (!$member) {
+            return [
+                'status'  => false,
+                'message' => 'Data member tidak ditemukan.',
+            ];
+        }
+
+        $paketTerpilih = $this->daftarPaket[$kodePaket] ?? $this->daftarPaket['1_bulan'];
+        $biayaLangganan = (float) $paketTerpilih['harga'];
+        $totalBayar = (float) ($data['gross_amount'] ?? $biayaLangganan);
+        $nominalDiskon = max(0, $biayaLangganan - $totalBayar);
+        $durasiHari = (int) $paketTerpilih['durasi'];
+
+        $paymentChannel = strtoupper($data['payment_type'] ?? $metodeForm);
+        $metodeSimpan = substr("{$paymentChannel} (Midtrans)", 0, 30);
         $systemAdminId = Admin::value('idAdmin') ?? 'ADM001';
 
-        // 5. Simpan Transaksi, Upgrade Member ke Premium, & Terbitkan Struk Otomatis
         DB::beginTransaction();
         try {
             $countTrx = TransaksiPremium::count() + 1;
@@ -149,16 +293,15 @@ class LanggananPremiumController extends Controller
                 'idTransaksiPremium' => $idTransaksi,
                 'idMember'           => $member->idMember,
                 'idAdmin'            => $systemAdminId,
-                'idDiskon'           => $diskon ? $diskon->idDiskon : null,
+                'idDiskon'           => $idDiskon,
                 'biayaLangganan'     => $biayaLangganan,
                 'nominalDiskon'      => $nominalDiskon,
                 'totalBayar'         => $totalBayar,
-                'metodePembayaran'   => $validated['metodePembayaran'] . ' (Auto-PG)',
+                'metodePembayaran'   => $metodeSimpan,
                 'tanggalTransaksi'   => $waktuSekarang,
                 'masaBerlakuHingga'  => $masaBerlaku,
             ]);
 
-            // Otomatis ubah status member menjadi Premium tanpa perlu approval Admin
             $member->update([
                 'tipeMember'       => 'Premium',
                 'isPremium'        => true,
@@ -166,18 +309,16 @@ class LanggananPremiumController extends Controller
                 'durasiPinjamHari' => 30,
             ]);
 
-            // Terbitkan bukti pembayaran digital (Tabel Struk)
             $countStruk = Struk::count() + 1;
             $idStruk = 'S' . str_pad($countStruk, 3, '0', STR_PAD_LEFT);
-            $noReferensi = $gatewayResponse['reference_id'];
 
             $rincian = "{$paketTerpilih['nama']} - {$member->nama} ({$member->idMember}) | "
-                . "Via {$validated['metodePembayaran']} ({$validated['nomorAkun']}) | "
+                . "Via {$paymentChannel} ({$nomorAkun}) | "
                 . "Diskon: Rp " . number_format($nominalDiskon, 0, ',', '.');
 
             $struk = Struk::create([
                 'idStruk'            => $idStruk,
-                'noReferensi'        => $noReferensi,
+                'noReferensi'        => $orderId,
                 'jenisTransaksi'     => 'Premium',
                 'idDenda'            => null,
                 'idTransaksiPremium' => $transaksi->idTransaksiPremium,
@@ -188,40 +329,33 @@ class LanggananPremiumController extends Controller
 
             DB::commit();
 
-            return redirect()
-                ->route('member.premium.index')
-                ->with('success', 'Pembayaran cashless berhasil! Akun Anda kini otomatis aktif sebagai Member Premium.')
-                ->with('struk_digital', $struk->toArray());
+            return [
+                'status' => true,
+                'struk'  => $struk->toArray(),
+            ];
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()
-                ->withInput()
-                ->withErrors(['system' => 'Gagal memproses transaksi: ' . $e->getMessage()]);
+            return [
+                'status'  => false,
+                'message' => 'Gagal menyimpan transaksi: ' . $e->getMessage(),
+            ];
         }
     }
 
     /**
-     * Method integrasi Payment Gateway (siap disambungkan ke Midtrans / Xendit)
+     * Helper respons error agar mendukung AJAX JSON maupun form biasa
      */
-    private function prosesSimulasiPaymentGateway(string $metode, string $nomorAkun, float $amount): array
+    private function errorResponse(Request $request, array $errors, int $status = 422)
     {
-        $prefix = match ($metode) {
-            'QRIS'              => 'PG-QRIS-',
-            'Virtual Account'   => 'PG-VA-',
-            'Transfer E-Wallet' => 'PG-EWLT-',
-            default             => 'PG-TRX-',
-        };
+        if ($request->expectsJson()) {
+            return response()->json(['errors' => $errors], $status);
+        }
 
-        return [
-            'status'       => true,
-            'reference_id' => $prefix . Carbon::now()->format('YmdHis'),
-            'paid_amount'  => $amount,
-            'account'      => $nomorAkun,
-        ];
+        return back()->withInput()->withErrors($errors);
     }
 
     /**
-     * Halaman Monitoring Admin (Read-Only: Admin hanya memantau, tanpa konfirmasi manual)
+     * Halaman Monitoring Admin (Read-Only)
      */
     public function adminMonitoring()
     {

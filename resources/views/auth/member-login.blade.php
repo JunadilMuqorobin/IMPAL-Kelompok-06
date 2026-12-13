@@ -19,12 +19,11 @@
             <div>
                 <!-- Logo & Brand Link -->
                 <a href="{{ route('landing') }}" class="inline-flex items-center gap-2">
-                    <div class="bg-white text-blue-600 font-bold px-2.5 py-1 rounded-lg text-lg shadow-sm">BB</div>
+                    <div class="bg-white text-blue-600 font-bold px-2.5 py-1 rounded-lg text-lg shadow-sm"><img src="{{ asset('images/logobbnew.jpeg') }}" alt="Logo BukuBook" class="h-9 w-9 object-contain"></div>
                     <span class="text-2xl font-bold tracking-tight text-white">BukuBook</span>
                 </a>
 
                 <div class="mt-12 space-y-4">
-                    <span class="px-3 py-1 text-xs font-semibold bg-white/20 rounded-full inline-block backdrop-blur-sm">Sistem Perpustakaan & POS</span>
                     <h2 class="text-3xl font-extrabold leading-tight">Selamat Datang Kembali!</h2>
                     <p class="text-blue-100 text-sm leading-relaxed">
                         Masuk ke akun Anda untuk mengakses katalog buku, riwayat peminjaman, dan fitur reservasi.

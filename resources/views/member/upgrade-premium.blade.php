@@ -3,30 +3,48 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Upgrade Member Premium | BukuBook</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         body { font-family: 'Inter', sans-serif; }
         @media print {
-            body * {
-                visibility: hidden;
+            @page {
+                margin: 12mm;
+            }
+            html, body {
+                height: auto !important;
+                min-height: 0 !important;
+                background: #ffffff !important;
+                display: block !important;
+            }
+            nav,
+            footer,
+            .no-print,
+            main .grid > div:first-child,
+            main .space-y-6 > div:not(#area-struk-cetak) {
+                display: none !important;
+            }
+            main,
+            main .grid,
+            main .space-y-6 {
+                display: block !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                max-width: 100% !important;
             }
             #area-struk-cetak, #area-struk-cetak * {
-                visibility: visible;
                 -webkit-print-color-adjust: exact;
                 print-color-adjust: exact;
             }
             #area-struk-cetak {
-                position: fixed;
-                top: 24px;
-                left: 50%;
-                transform: translateX(-50%);
+                position: static !important;
                 width: 360px;
+                margin: 16px auto 0 auto;
                 box-shadow: none !important;
-            }
-            .no-print {
-                display: none !important;
+                page-break-inside: avoid;
+                break-inside: avoid;
             }
         }
     </style>
@@ -38,12 +56,9 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex justify-between items-center">
             <div class="flex items-center gap-5">
                 <a href="{{ route('member.dashboard') }}" class="flex items-center gap-2">
-                    <div class="bg-blue-600 text-white font-bold px-2.5 py-1 rounded-lg text-lg">BB</div>
+                    <div><img src="{{ asset('images/logobbnew.jpeg') }}" alt="Logo BukuBook" class="h-9 w-9 object-contain"></div>
                     <span class="text-xl font-bold text-blue-600">BukuBook</span>
                 </a>
-                <!-- <a href="{{ route('member.books.index') }}" class="text-sm font-semibold text-slate-600 hover:text-blue-600 transition">
-                    Katalog Buku
-                </a> -->
             </div>
 
             <div class="flex items-center gap-4">
@@ -74,7 +89,7 @@
                 <div class="mb-6">
                     <h1 class="text-2xl font-bold text-slate-900">Upgrade ke BukuBook Premium</h1>
                     <p class="text-sm text-slate-500 mt-1">
-                        Pinjam hingga 5 buku sekaligus, durasi 30 hari, dan akses fitur Booking Antrean Prioritas. Aktivasi otomatis setelah pembayaran cashless.
+                        Pinjam hingga 5 buku sekaligus, durasi 30 hari, dan akses fitur Booking Antrean Prioritas. Aktivasi otomatis setelah pembayaran cashless via Midtrans.
                     </p>
                 </div>
 
@@ -85,19 +100,30 @@
                     </div>
                 @endif
 
-                <!-- Kotak Ringkasan Error Validasi (Untuk Dokumentasi Pengujian) -->
-                @if ($errors->any())
-                    <div class="mb-6 bg-red-50 border-l-4 border-red-600 p-4 rounded-r-lg">
-                        <h2 class="text-sm font-bold text-red-800 mb-1">Pembayaran Tidak Dapat Diproses:</h2>
-                        <ul class="list-disc list-inside text-sm text-red-700 space-y-1">
-                            @foreach ($errors->all() as $error)
-                                <li>{{ $error }}</li>
-                            @endforeach
-                        </ul>
+                <!-- Notifikasi Pending Midtrans (Muncul jika user menutup popup sebelum bayar) -->
+                <div id="alert-pending" class="hidden mb-6 bg-amber-50 border-l-4 border-amber-500 p-4 rounded-r-lg">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <div>
+                            <p class="text-sm font-bold text-amber-800">Menunggu Penyelesaian Pembayaran</p>
+                            <p id="pending-text" class="text-xs text-amber-700 mt-0.5">Selesaikan pembayaran pada Midtrans Sandbox Simulator, lalu klik tombol cek status.</p>
+                        </div>
+                        <button type="button" id="btn-cek-status" class="px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700 transition shrink-0">
+                            Cek Status Pembayaran
+                        </button>
                     </div>
-                @endif
+                </div>
 
-                <form action="{{ route('member.premium.store') }}" method="POST" novalidate class="space-y-6">
+                <!-- Kotak Ringkasan Error Validasi -->
+                <div id="alert-errors" class="{{ $errors->any() ? '' : 'hidden' }} mb-6 bg-red-50 border-l-4 border-red-600 p-4 rounded-r-lg">
+                    <h2 class="text-sm font-bold text-red-800 mb-1">Pembayaran Tidak Dapat Diproses:</h2>
+                    <ul id="list-errors" class="list-disc list-inside text-sm text-red-700 space-y-1">
+                        @foreach ($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+
+                <form id="form-upgrade-premium" action="{{ route('member.premium.store') }}" method="POST" novalidate class="space-y-6">
                     @csrf
 
                     <!-- 1. Pilih Paket Langganan -->
@@ -119,9 +145,7 @@
                                 </label>
                             @endforeach
                         </div>
-                        @error('paketLangganan')
-                            <p class="mt-1.5 text-xs font-medium text-red-600">{{ $message }}</p>
-                        @enderror
+                        <p id="err-paketLangganan" class="mt-1.5 text-xs font-medium text-red-600 {{ $errors->has('paketLangganan') ? '' : 'hidden' }}">{{ $errors->first('paketLangganan') }}</p>
                     </div>
 
                     <!-- 2. Metode Pembayaran Cashless -->
@@ -139,9 +163,7 @@
                             <option value="Virtual Account" {{ old('metodePembayaran') == 'Virtual Account' ? 'selected' : '' }}>Virtual Account (BCA, Mandiri, BNI, BRI)</option>
                             <option value="Transfer E-Wallet" {{ old('metodePembayaran') == 'Transfer E-Wallet' ? 'selected' : '' }}>Transfer E-Wallet Instan</option>
                         </select>
-                        @error('metodePembayaran')
-                            <p class="mt-1.5 text-xs font-medium text-red-600">{{ $message }}</p>
-                        @enderror
+                        <p id="err-metodePembayaran" class="mt-1.5 text-xs font-medium text-red-600 {{ $errors->has('metodePembayaran') ? '' : 'hidden' }}">{{ $errors->first('metodePembayaran') }}</p>
                     </div>
 
                     <!-- 3. Nomor HP / Akun E-Wallet -->
@@ -157,9 +179,7 @@
                             placeholder="Contoh: 081234567890"
                             class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:ring-2 {{ $errors->has('nomorAkun') ? 'border-red-500 bg-red-50 focus:ring-red-200' : 'border-slate-300 focus:border-blue-500 focus:ring-blue-200' }}"
                         >
-                        @error('nomorAkun')
-                            <p class="mt-1.5 text-xs font-medium text-red-600">{{ $message }}</p>
-                        @enderror
+                        <p id="err-nomorAkun" class="mt-1.5 text-xs font-medium text-red-600 {{ $errors->has('nomorAkun') ? '' : 'hidden' }}">{{ $errors->first('nomorAkun') }}</p>
                     </div>
 
                     <!-- 4. Kode Voucher Promo (Opsional) -->
@@ -175,9 +195,7 @@
                             placeholder="Masukkan kode voucher (contoh: HEMAT20)"
                             class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:ring-2 {{ $errors->has('kodeVoucher') ? 'border-red-500 bg-red-50 focus:ring-red-200' : 'border-slate-300 focus:border-blue-500 focus:ring-blue-200' }}"
                         >
-                        @error('kodeVoucher')
-                            <p class="mt-1.5 text-xs font-medium text-red-600">{{ $message }}</p>
-                        @enderror
+                        <p id="err-kodeVoucher" class="mt-1.5 text-xs font-medium text-red-600 {{ $errors->has('kodeVoucher') ? '' : 'hidden' }}">{{ $errors->first('kodeVoucher') }}</p>
                     </div>
 
                     <!-- 5. Syarat & Ketentuan -->
@@ -194,15 +212,13 @@
                                 Saya menyetujui Syarat & Ketentuan layanan BukuBook Premium dan memahami bahwa aktivasi keanggotaan dilakukan secara otomatis setelah pembayaran terverifikasi.
                             </span>
                         </label>
-                        @error('syaratKetentuan')
-                            <p class="mt-1 text-xs font-medium text-red-600">{{ $message }}</p>
-                        @enderror
+                        <p id="err-syaratKetentuan" class="mt-1 text-xs font-medium text-red-600 {{ $errors->has('syaratKetentuan') ? '' : 'hidden' }}">{{ $errors->first('syaratKetentuan') }}</p>
                     </div>
 
                     <!-- Tombol Bayar -->
                     <div class="pt-4 border-t border-slate-100 flex items-center justify-between">
-                        <span class="text-xs text-slate-400">Pembayaran terenkripsi otomatis</span>
-                        <button type="submit" class="px-6 py-3 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 shadow-sm transition">
+                        <span class="text-xs text-slate-400">Pembayaran terenkripsi via Midtrans</span>
+                        <button type="submit" id="btn-submit-bayar" class="px-6 py-3 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 shadow-sm transition">
                             Bayar Sekarang & Aktifkan Premium
                         </button>
                     </div>
@@ -218,12 +234,12 @@
                             <div class="flex items-center justify-between border-b border-dashed border-slate-300 pb-3 mb-3">
                                 <div>
                                     <p class="font-bold text-sm text-slate-900">E-RECEIPT BUKUBOOK</p>
-                                    <p class="text-emerald-600 font-semibold">STATUS: LUNAS (AUTO-VERIFIED)</p>
+                                    <p class="text-emerald-600 font-semibold">STATUS: LUNAS (MIDTRANS VERIFIED)</p>
                                 </div>
                             </div>
                             <div class="space-y-1.5 text-slate-700">
                                 <p><span class="text-slate-400">ID Struk :</span> {{ $struk->idStruk }}</p>
-                                <p><span class="text-slate-400">Ref PG   :</span> {{ $struk->noReferensi }}</p>
+                                <p><span class="text-slate-400">Order ID :</span> {{ $struk->noReferensi }}</p>
                                 <p><span class="text-slate-400">Waktu    :</span> {{ $struk->tanggalCetak }}</p>
                                 <hr class="border-dashed border-slate-300 my-2">
                                 <p class="leading-relaxed">{{ $struk->rincianTransaksi }}</p>
@@ -268,6 +284,139 @@
     <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-400">
         &copy; {{ date('Y') }} BukuBook Perpustakaan & POS System. All rights reserved.
     </footer>
+
+    <!-- Midtrans Snap Sandbox JS -->
+    <script src="https://app.sandbox.midtrans.com/snap/snap.js" data-client-key="{{ config('services.midtrans.client_key') }}"></script>
+
+    <script>
+        const formUpgrade = document.getElementById('form-upgrade-premium');
+        const btnSubmit = document.getElementById('btn-submit-bayar');
+        const alertErrors = document.getElementById('alert-errors');
+        const listErrors = document.getElementById('list-errors');
+        const alertPending = document.getElementById('alert-pending');
+        const btnCekStatus = document.getElementById('btn-cek-status');
+        const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+
+        let currentOrderId = null;
+
+        function resetErrors() {
+            alertErrors.classList.add('hidden');
+            listErrors.innerHTML = '';
+            ['paketLangganan', 'metodePembayaran', 'nomorAkun', 'kodeVoucher', 'syaratKetentuan'].forEach(field => {
+                const el = document.getElementById('err-' + field);
+                if (el) {
+                    el.textContent = '';
+                    el.classList.add('hidden');
+                }
+            });
+        }
+
+        function showErrors(errorsObj) {
+            listErrors.innerHTML = '';
+            alertErrors.classList.remove('hidden');
+
+            Object.keys(errorsObj).forEach(key => {
+                const messages = errorsObj[key];
+                messages.forEach(msg => {
+                    const li = document.createElement('li');
+                    li.textContent = msg;
+                    listErrors.appendChild(li);
+                });
+
+                const fieldError = document.getElementById('err-' + key);
+                if (fieldError && messages.length > 0) {
+                    fieldError.textContent = messages[0];
+                    fieldError.classList.remove('hidden');
+                }
+            });
+
+            alertErrors.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        async function verifikasiKeServer(orderId) {
+            try {
+                const res = await fetch("{{ route('member.premium.confirm') }}", {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken
+                    },
+                    body: JSON.stringify({ order_id: orderId })
+                });
+
+                const data = await res.json();
+
+                if (res.ok && data.redirect_url) {
+                    window.location.href = data.redirect_url;
+                } else {
+                    showErrors({ payment_gateway: [data.message || 'Pembayaran belum terkonfirmasi lunas.'] });
+                }
+            } catch (err) {
+                showErrors({ system: ['Terjadi kesalahan koneksi saat memverifikasi pembayaran.'] });
+            }
+        }
+
+        formUpgrade.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            resetErrors();
+
+            const originalText = btnSubmit.textContent;
+            btnSubmit.disabled = true;
+            btnSubmit.textContent = 'Memproses Midtrans...';
+
+            try {
+                const formData = new FormData(formUpgrade);
+                const response = await fetch(formUpgrade.action, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken
+                    },
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    showErrors(data.errors || { system: ['Terjadi kesalahan validasi.'] });
+                    return;
+                }
+
+                currentOrderId = data.order_id;
+
+                // Buka Pop-Up Pembayaran Midtrans Sandbox
+                window.snap.pay(data.snap_token, {
+                    onSuccess: function () {
+                        verifikasiKeServer(currentOrderId);
+                    },
+                    onPending: function () {
+                        alertPending.classList.remove('hidden');
+                        alertPending.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    },
+                    onError: function () {
+                        showErrors({ payment_gateway: ['Pembayaran gagal diproses oleh Midtrans. Silakan coba lagi.'] });
+                    },
+                    onClose: function () {
+                        if (currentOrderId) {
+                            alertPending.classList.remove('hidden');
+                        }
+                    }
+                });
+            } catch (err) {
+                showErrors({ system: ['Gagal menghubungi server aplikasi.'] });
+            } finally {
+                btnSubmit.disabled = false;
+                btnSubmit.textContent = originalText;
+            }
+        });
+
+        btnCekStatus.addEventListener('click', function () {
+            if (currentOrderId) {
+                verifikasiKeServer(currentOrderId);
+            }
+        });
+    </script>
 
 </body>
 </html>

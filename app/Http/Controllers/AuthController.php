@@ -46,12 +46,21 @@ class AuthController extends Controller
     public function registerMember(Request $request)
     {
         $request->validate([
-            'nama' => 'required|string|min:3|max:100',
-            'email' => 'required|email|unique:member,email',
-            'kataSandi' => 'required|min:8',
+            'nama'                => ['required', 'string', 'min:3', 'max:100', 'regex:/^(?!\d+$).+$/'],
+            'email'               => ['required', 'email', 'unique:member,email'],
+            'kataSandi'           => ['required', 'string', 'min:8'],
+            'konfirmasiKataSandi' => ['required', 'same:kataSandi'],
         ], [
-            'email.unique' => 'Email ini sudah terdaftar pada sistem.',
-            'kataSandi.min' => 'Kata sandi minimal 8 karakter.',
+            'nama.required'                => 'Nama lengkap wajib diisi.',
+            'nama.min'                     => 'Nama lengkap minimal 3 karakter.',
+            'nama.regex'                   => 'Nama lengkap tidak boleh hanya berisi angka.',
+            'email.required'               => 'Alamat email wajib diisi.',
+            'email.email'                  => 'Format alamat email tidak valid.',
+            'email.unique'                 => 'Email ini sudah terdaftar pada sistem.',
+            'kataSandi.required'           => 'Kata sandi wajib diisi.',
+            'kataSandi.min'                => 'Kata sandi minimal 8 karakter.',
+            'konfirmasiKataSandi.required' => 'Konfirmasi kata sandi wajib diisi.',
+            'konfirmasiKataSandi.same'     => 'Konfirmasi kata sandi tidak sesuai.',
         ]);
 
         // Auto-generate idMember (Contoh: M001, M002, dst)
@@ -65,14 +74,14 @@ class AuthController extends Controller
 
         // Simpan data ke database db_bukubook
         Member::create([
-            'idMember' => $idMember,
-            'nama' => $request->nama,
-            'email' => $request->email,
-            'kataSandi' => Hash::make($request->kataSandi),
-            'tipeMember' => 'Basic',
-            'maxPinjam' => 1,
+            'idMember'         => $idMember,
+            'nama'             => $request->nama,
+            'email'            => $request->email,
+            'kataSandi'        => Hash::make($request->kataSandi),
+            'tipeMember'       => 'Basic',
+            'maxPinjam'        => 1,
             'durasiPinjamHari' => 7,
-            'isPremium' => false,
+            'isPremium'        => false,
         ]);
 
         return redirect()->route('login')->with('success', 'Pendaftaran berhasil! Silakan login dengan akun Anda.');

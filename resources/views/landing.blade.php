@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>BukuBook - Sistem Perpustakaan</title>
+    <title>BukuBook</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
     <style>
@@ -16,7 +16,8 @@
     <nav class="bg-white border-b border-slate-200 sticky top-0 z-50">
         <div class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
             <div class="flex items-center gap-2">
-                <div class="bg-blue-600 text-white font-bold p-2 rounded-lg text-xl">BB</div>
+                {{-- <div class="bg-blue-600 text-white font-bold p-2 rounded-lg text-xl">BB</div> --}}
+                <div><img src="{{ asset('images/logobbnew.jpeg') }}" alt="Logo BukuBook" class="h-9 w-9 object-contain"></div>
                 <span class="text-2xl font-bold text-blue-600">BukuBook</span>
             </div>
             
@@ -37,7 +38,7 @@
     <!-- Hero Section -->
     <section class="max-w-7xl mx-auto px-6 py-20 text-center md:text-left md:flex md:items-center md:justify-between">
         <div class="md:w-1/2 space-y-6">
-            <span class="px-3 py-1 text-xs font-semibold text-blue-700 bg-blue-100 rounded-full">Perpustakaan Digital</span>
+            {{-- <span class="px-3 py-1 text-xs font-semibold text-blue-700 bg-blue-100 rounded-full">Perpustakaan Digital</span> --}}
             <h1 class="text-4xl md:text-5xl font-extrabold text-slate-900 leading-tight">
                 Akses Ribuan Buku & Nikmati Layanan <span class="text-blue-600">Premium</span>
             </h1>
