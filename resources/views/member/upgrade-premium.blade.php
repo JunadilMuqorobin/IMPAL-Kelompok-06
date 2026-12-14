@@ -56,8 +56,10 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex justify-between items-center">
             <div class="flex items-center gap-5">
                 <a href="{{ route('member.dashboard') }}" class="flex items-center gap-2">
-                    <div><img src="{{ asset('images/logobbnew.jpeg') }}" alt="Logo BukuBook" class="h-9 w-9 object-contain"></div>
-                    <span class="text-xl font-bold text-blue-600">BukuBook</span>
+                        <div class="p-1 rounded-xl bg-blue-50/70 border border-blue-100 group-hover:border-blue-200 transition">
+                            <img src="{{ asset('images/logobbnew.jpeg') }}" alt="Logo BukuBook" class="h-8 w-8 object-contain rounded-lg">
+                        </div>
+                        <span class="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-blue-600">BukuBook</span>
                 </a>
             </div>
 

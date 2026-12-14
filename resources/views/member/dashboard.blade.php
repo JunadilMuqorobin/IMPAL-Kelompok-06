@@ -1,62 +1,9 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dashboard Member - BukuBook</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <style> body { font-family: 'Inter', sans-serif; } </style>
-</head>
-<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+@extends('layouts.app')
 
-    <!-- Top Navigation Bar -->
-    <nav class="bg-white border-b border-slate-200 sticky top-0 z-50">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex justify-between items-center">
-            <div class="flex items-center gap-5">
-                <a href="{{ route('member.dashboard') }}" class="flex items-center gap-2">
-                    <div><img src="{{ asset('images/logobbnew.jpeg') }}" alt="Logo BukuBook" class="h-9 w-9 object-contain"></div>
-                    <span class="text-xl font-bold text-blue-600">BukuBook</span>
-                </a>
-                <div class="hidden md:flex items-center gap-4 text-sm font-medium text-slate-600">
-                    <a href="{{ route('member.books.index') }}" class="hover:text-blue-600 transition">Katalog</a>
-                    <a href="{{ route('member.books.borrowed') }}" class="hover:text-blue-600 transition">Buku Saya</a>
-                    <a href="{{ route('member.books.reservations') }}" class="hover:text-blue-600 transition">Reservasi</a>
-                    <a href="{{ route('member.books.reviews') }}" class="hover:text-blue-600 transition">Ulasan Saya</a>
-                </div>
-            </div>
+@section('title', 'Dashboard Member')
 
-            <!-- Profile & Logout Bar -->
-            <div class="flex items-center gap-4">
-                <div class="text-right hidden sm:block">
-                    <p class="text-xs text-slate-400">ID Member: <span class="font-semibold text-slate-600">{{ $member->idMember }}</span></p>
-                    <p class="text-sm font-semibold text-slate-800">{{ $member->nama }}</p>
-                </div>
-
-                <!-- Tipe Member Badge -->
-                @if($member->isPremium || $member->tipeMember === 'Premium')
-                    <span class="px-3 py-1 bg-gradient-to-r from-amber-500 to-amber-600 text-white text-xs font-bold rounded-full shadow-sm">
-                        ★ PREMIUM
-                    </span>
-                @else
-                    <span class="px-3 py-1 bg-slate-200 text-slate-700 text-xs font-semibold rounded-full">
-                        BASIC
-                    </span>
-                @endif
-
-                <form action="{{ route('logout') }}" method="POST">
-                    @csrf
-                    <button type="submit" class="px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-xl transition border border-rose-200">
-                        Keluar
-                    </button>
-                </form>
-            </div>
-        </div>
-    </nav>
-
-    <!-- Main Container -->
-    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-grow w-full space-y-8">
+@section('content')
+    <div class="space-y-8">
 
         <!-- Peringatan Keterlambatan & Denda (Informasi Only - Bayar ke Admin) -->
         @if($jumlahTerlambat > 0)
@@ -86,7 +33,7 @@
                 <span class="px-3 py-1 bg-white/20 rounded-full text-xs font-semibold backdrop-blur-md">Panel Anggota</span>
                 <h1 class="text-2xl sm:text-3xl font-extrabold">Halo, {{ $member->nama }}!</h1>
                 <p class="text-blue-100 text-sm leading-relaxed">
-                    @if($member->isPremium)
+                    @if($member->isPremium || $member->tipeMember === 'Premium')
                         Akun Premium kamu aktif! Kamu bisa meminjam hingga <strong>5 buku</strong> sekaligus dengan masa durasi <strong>30 hari</strong>.
                     @else
                         Saat ini kamu terdaftar sebagai Member Basic (Maksimal 1 buku, durasi 7 hari). Segera upgrade ke Premium!
@@ -94,9 +41,9 @@
                 </p>
             </div>
 
-            @if(!$member->isPremium)
+            @if(!$member->isPremium && $member->tipeMember !== 'Premium')
                 <div class="z-10 bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-4 text-center sm:text-right">
-                    <p class="text-xs text-blue-100 mb-2">Ingin menambah kuota & akses booking?</p>
+                    <p class="text-xs text-blue-100 mb-2">Ingin menambah kuota &amp; akses booking?</p>
                     <a href="{{ route('member.premium.index') }}" class="inline-block px-4 py-2 bg-amber-400 text-slate-900 font-bold text-xs rounded-xl shadow hover:bg-amber-500 transition">
                         Upgrade Premium
                     </a>
@@ -137,7 +84,7 @@
                 <div>
                     <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Akses Booking Buku</p>
                     <h3 class="text-lg font-bold text-slate-800 mt-1">
-                        @if($member->isPremium)
+                        @if($member->isPremium || $member->tipeMember === 'Premium')
                             <span class="text-emerald-600">Aktif ({{ $bookingAktif->count() }} Antrean)</span>
                         @else
                             <span class="text-slate-400">Non-Aktif (Terkunci)</span>
@@ -152,22 +99,22 @@
 
         <!-- Interactive Tabs Section (Alpine.js) -->
         <div x-data="{ activeTab: 'peminjaman' }" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6">
-            
+
             <!-- Tab Headers -->
             <div class="flex border-b border-slate-200 gap-8 overflow-x-auto">
-                <button @click="activeTab = 'peminjaman'" 
+                <button @click="activeTab = 'peminjaman'"
                     :class="activeTab === 'peminjaman' ? 'border-blue-600 text-blue-600 font-bold' : 'border-transparent text-slate-400 hover:text-slate-600 font-medium'"
                     class="pb-4 border-b-2 text-sm transition whitespace-nowrap flex items-center gap-2">
                     Peminjaman Aktif Saya ({{ $peminjamanAktif->count() }})
                 </button>
 
-                <button @click="activeTab = 'booking'" 
+                <button @click="activeTab = 'booking'"
                     :class="activeTab === 'booking' ? 'border-blue-600 text-blue-600 font-bold' : 'border-transparent text-slate-400 hover:text-slate-600 font-medium'"
                     class="pb-4 border-b-2 text-sm transition whitespace-nowrap flex items-center gap-2">
                     Antrean Booking ({{ $bookingAktif->count() }})
                 </button>
 
-                <button @click="activeTab = 'katalog'" 
+                <button @click="activeTab = 'katalog'"
                     :class="activeTab === 'katalog' ? 'border-blue-600 text-blue-600 font-bold' : 'border-transparent text-slate-400 hover:text-slate-600 font-medium'"
                     class="pb-4 border-b-2 text-sm transition whitespace-nowrap flex items-center gap-2">
                     Jelajah Katalog Buku
@@ -232,7 +179,7 @@
 
             <!-- Tab 2: Antrean Booking -->
             <div x-show="activeTab === 'booking'" class="space-y-4">
-                @if(!$member->isPremium)
+                @if(!$member->isPremium && $member->tipeMember !== 'Premium')
                     <div class="p-6 bg-amber-50 border border-amber-200 rounded-2xl text-amber-800 text-sm space-y-2">
                         <p class="font-bold">🔒 Fitur Booking Khusus Member Premium</p>
                         <p class="text-xs">Fitur booking digunakan untuk melakukan pemesanan prioritas saat buku favoritmu sedang dipinjam oleh orang lain. Upgrade akun kamu untuk mengaktifkan fitur ini.</p>
@@ -300,12 +247,5 @@
 
         </div>
 
-    </main>
-
-    <!-- Simple Footer -->
-    <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-400">
-        &copy; {{ date('Y') }} BukuBook Perpustakaan & POS System. All rights reserved.
-    </footer>
-
-</body>
-</html>
+    </div>
+@endsection

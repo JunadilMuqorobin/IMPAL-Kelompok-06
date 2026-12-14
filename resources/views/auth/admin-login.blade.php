@@ -52,12 +52,12 @@
             <div>
                 <div class="flex justify-between items-start gap-2 mb-8">
                     <div>
-                        <span class="inline-block px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold uppercase tracking-wider mb-1.5">
+                        {{-- <span class="inline-block px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold uppercase tracking-wider mb-1.5">
                             Akses Terbatas Petugas
-                        </span>
+                        </span> --}}
                         <h3 class="text-2xl font-bold text-slate-900">Masuk Portal Admin</h3>
                     </div>
-                    <a href="{{ route('landing') }}" class="text-xs font-medium text-slate-500 hover:text-slate-900 transition shrink-0">← Beranda</a>
+                    <a href="{{ route('landing') }}" class="text-xs font-medium text-slate-500 hover:text-slate-900 transition shrink-0">Beranda</a>
                 </div>
 
                 @if(session('success'))
@@ -101,7 +101,7 @@
                 </p>
                 <p class="text-xs text-slate-600">
                     Bukan petugas?
-                    <a href="{{ route('login') }}" class="text-blue-600 font-semibold hover:underline">← Kembali ke Portal Member</a>
+                    <a href="{{ route('login') }}" class="text-blue-600 font-semibold hover:underline">Kembali ke Portal Member</a>
                 </p>
             </div>
         </div>

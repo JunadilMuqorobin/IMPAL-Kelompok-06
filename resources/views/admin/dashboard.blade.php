@@ -6,9 +6,9 @@
     <!-- Header Selamat Datang & Aksi Cepat -->
     <div class="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
         <div>
-            <span class="px-3 py-1 text-xs font-semibold bg-blue-50 text-blue-600 rounded-full inline-block mb-2">
-                Panel Kendali Admin & Kasir POS
-            </span>
+            {{-- <span class="px-3 py-1 text-xs font-semibold bg-blue-50 text-blue-600 rounded-full inline-block mb-2">
+                Panel Control Admin
+            </span> --}}
             <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900">
                 Halo, {{ Auth::guard('admin')->user()->nama ?? 'Admin' }}!
             </h1>
@@ -77,7 +77,7 @@
             </div>
             <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
                 <span class="text-slate-500">{{ $jumlahTransaksiPremium }} transaksi Midtrans</span>
-                <a href="{{ route('admin.premium.monitoring') }}" class="text-blue-600 font-semibold hover:underline">Detail →</a>
+                <a href="{{ route('admin.premium.monitoring') }}" class="text-blue-600 font-semibold hover:underline">Detail</a>
             </div>
         </div>
 
@@ -96,7 +96,7 @@
             </div>
             <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
                 <span class="text-slate-500">{{ $jumlahTransaksiDenda }} struk lunas</span>
-                <a href="{{ route('denda.index') }}" class="text-blue-600 font-semibold hover:underline">Kasir Denda →</a>
+                <a href="{{ route('denda.index') }}" class="text-blue-600 font-semibold hover:underline">Kasir Denda</a>
             </div>
         </div>
     </div>
@@ -106,7 +106,7 @@
         <a href="{{ route('admin.books.index') }}" class="group bg-white rounded-2xl border border-slate-200 p-5 hover:border-blue-400 hover:shadow-sm transition">
             <div class="flex items-center justify-between mb-2">
                 <span class="text-xs font-bold uppercase tracking-wider text-blue-600">Modul Katalog</span>
-                <span class="text-slate-400 group-hover:text-blue-600 transition">→</span>
+                <span class="text-slate-400 group-hover:text-blue-600 transition"></span>
             </div>
             <h2 class="text-base font-bold text-slate-900">Manajemen Koleksi Buku</h2>
             <p class="text-xs text-slate-500 mt-1 leading-relaxed">
@@ -117,7 +117,7 @@
         <a href="{{ route('denda.index') }}" class="group bg-white rounded-2xl border border-slate-200 p-5 hover:border-amber-400 hover:shadow-sm transition">
             <div class="flex items-center justify-between mb-2">
                 <span class="text-xs font-bold uppercase tracking-wider text-amber-600">Modul Kasir POS</span>
-                <span class="text-slate-400 group-hover:text-amber-600 transition">→</span>
+                <span class="text-slate-400 group-hover:text-amber-600 transition"></span>
             </div>
             <h2 class="text-base font-bold text-slate-900">Pembayaran Denda Member</h2>
             <p class="text-xs text-slate-500 mt-1 leading-relaxed">
@@ -128,7 +128,7 @@
         <a href="{{ route('admin.premium.monitoring') }}" class="group bg-white rounded-2xl border border-slate-200 p-5 hover:border-emerald-400 hover:shadow-sm transition">
             <div class="flex items-center justify-between mb-2">
                 <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Modul Read-Only</span>
-                <span class="text-slate-400 group-hover:text-emerald-600 transition">→</span>
+                <span class="text-slate-400 group-hover:text-emerald-600 transition"></span>
             </div>
             <h2 class="text-base font-bold text-slate-900">Monitoring Langganan Premium</h2>
             <p class="text-xs text-slate-500 mt-1 leading-relaxed">
@@ -143,10 +143,10 @@
         <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col">
             <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
                 <div>
-                    <h2 class="text-sm font-bold text-slate-900">Peminjaman Terlambat (Perlu Pelunasan Denda)</h2>
-                    <p class="text-xs text-slate-400">Tarif denda keterlambatan: Rp 5.000 / hari</p>
+                    <h2 class="text-sm font-bold text-slate-900">Peminjaman Terlambat</h2>
+                    {{-- <p class="text-xs text-slate-400">Tarif denda keterlambatan: Rp 5.000 / hari</p> --}}
                 </div>
-                <a href="{{ route('denda.create') }}" class="text-xs font-semibold text-blue-600 hover:underline">+ Input Denda</a>
+                <a href="{{ route('denda.create') }}" class="text-xs font-semibold text-blue-600 hover:underline">Pembayaran Denda</a>
             </div>
             <div class="overflow-x-auto flex-grow">
                 <table class="w-full text-left text-xs">
@@ -197,10 +197,10 @@
         <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col">
             <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
                 <div>
-                    <h2 class="text-sm font-bold text-slate-900">Log Langganan Premium Terbaru</h2>
-                    <p class="text-xs text-slate-400">Mode pantau otomatis (Read-Only)</p>
+                    <h2 class="text-sm font-bold text-slate-900">Log Langganan Premium</h2>
+                    {{-- <p class="text-xs text-slate-400">Read-Only</p> --}}
                 </div>
-                <a href="{{ route('admin.premium.monitoring') }}" class="text-xs font-semibold text-blue-600 hover:underline">Lihat Semua →</a>
+                <a href="{{ route('admin.premium.monitoring') }}" class="text-xs font-semibold text-blue-600 hover:underline">Lihat Semua</a>
             </div>
             <div class="overflow-x-auto flex-grow">
                 <table class="w-full text-left text-xs">
