@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Storage;
 
 class Buku extends Model
 {
@@ -24,7 +23,12 @@ class Buku extends Model
         'kategori',
         'status',
         'rating',
+        'stok',
         'cover',
+    ];
+
+    protected $casts = [
+        'stok' => 'integer',
     ];
 
     public function getCoverUrlAttribute(): ?string
@@ -34,6 +38,31 @@ class Buku extends Model
         }
 
         return asset('storage/covers/' . ltrim($this->cover, '/'));
+    }
+
+    public function getStokTersediaAttribute(): int
+    {
+        $dipinjam = $this->relationLoaded('activeLoans')
+            ? $this->activeLoans->count()
+            : $this->activeLoans()->count();
+
+        $dialokasikan = $this->relationLoaded('activeBookings')
+            ? $this->activeBookings->whereNotNull('batasAmbil')->count()
+            : $this->activeBookings()->whereNotNull('batasAmbil')->count();
+
+        return max(0, (int) $this->stok - $dipinjam - $dialokasikan);
+    }
+
+    public function activeLoans()
+    {
+        return $this->hasMany(Peminjaman::class, 'idBuku', 'idBuku')
+            ->whereIn('statusPengembalian', ['Dipinjam', 'Terlambat']);
+    }
+
+    public function activeBookings()
+    {
+        return $this->hasMany(Booking::class, 'idBuku', 'idBuku')
+            ->where('statusBooking', 'Aktif');
     }
 
     public function peminjamans()

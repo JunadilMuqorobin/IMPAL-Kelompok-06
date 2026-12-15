@@ -9,13 +9,10 @@
                 <h1 class="text-2xl font-extrabold text-slate-900">Monitoring Transaksi Langganan Premium</h1>
                 <span class="px-2.5 py-1 bg-slate-200 text-slate-700 text-xs font-semibold rounded-full">Read-Only</span>
             </div>
-            <p class="text-sm text-slate-500 mt-1">
-                Pemantauan otomatis upgrade Member Premium melalui Payment Gateway Midtrans tanpa konfirmasi manual.
-            </p>
         </div>
-        <a href="{{ route('admin.dashboard') }}" class="px-4 py-2.5 bg-white border border-slate-200 text-slate-700 text-sm font-semibold rounded-xl hover:bg-slate-50">
-            ← Kembali ke Dashboard
-        </a>
+        {{-- <a href="{{ route('admin.dashboard') }}" class="px-4 py-2.5 bg-white border border-slate-200 text-slate-700 text-sm font-semibold rounded-xl hover:bg-slate-50">
+            Kembali ke Dashboard
+        </a> --}}
     </div>
 
     <!-- Ringkasan Statistik -->

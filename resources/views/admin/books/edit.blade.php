@@ -3,12 +3,20 @@
 @section('title', 'Edit Buku')
 
 @section('content')
+    @php
+        $sedangDipinjam = $buku->activeLoans->count();
+        $sedangDialokasikan = $buku->activeBookings->whereNotNull('batasAmbil')->count();
+        $minimalStok = max(1, $sedangDipinjam + $sedangDialokasikan);
+    @endphp
+
     <div class="max-w-2xl mx-auto">
-        <a href="{{ route('admin.books.index') }}" class="text-sm text-blue-600 font-semibold hover:underline">← Kembali ke daftar buku</a>
+        <a href="{{ route('admin.books.index') }}" class="text-sm text-blue-600 font-semibold hover:underline">Kembali</a>
 
         <div class="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 mt-4">
             <h1 class="text-xl font-extrabold text-slate-900 mb-1">Edit Data Buku</h1>
-            <p class="text-sm text-slate-500 mb-6">ID: <span class="font-mono">{{ $buku->idBuku }}</span> · Status saat ini: <strong>{{ $buku->status }}</strong></p>
+            <p class="text-sm text-slate-500 mb-6">
+                ID: <span class="font-mono">{{ $buku->idBuku }}</span> · Status: <strong>{{ $buku->status }}</strong> · Tersedia: <strong>{{ $buku->stok_tersedia }} / {{ $buku->stok }}</strong>
+            </p>
 
             <form method="POST" action="{{ route('admin.books.update', $buku->idBuku) }}" enctype="multipart/form-data" class="space-y-4">
                 @csrf
@@ -23,10 +31,20 @@
                     <input type="text" name="pengarang" value="{{ old('pengarang', $buku->pengarang) }}" maxlength="100" required
                         class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600">
                 </div>
-                <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Kategori</label>
-                    <input type="text" name="kategori" value="{{ old('kategori', $buku->kategori) }}" maxlength="50" required
-                        class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Kategori</label>
+                        <input type="text" name="kategori" value="{{ old('kategori', $buku->kategori) }}" maxlength="50" required
+                            class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Jumlah Stok (Eksemplar)</label>
+                        <input type="number" name="stok" value="{{ old('stok', $buku->stok) }}" min="{{ $minimalStok }}" max="1000" required
+                            class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600">
+                        @if($sedangDipinjam + $sedangDialokasikan > 0)
+                            <p class="mt-1 text-[11px] text-slate-400">Minimal {{ $minimalStok }} ({{ $sedangDipinjam }} dipinjam, {{ $sedangDialokasikan }} antrean siap ambil).</p>
+                        @endif
+                    </div>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1.5">Cover Buku <span class="font-normal text-slate-400">(opsional, JPG/PNG/WebP maks. 2 MB)</span></label>

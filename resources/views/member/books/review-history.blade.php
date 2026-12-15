@@ -5,7 +5,7 @@
 @section('content')
     <div>
         <h1 class="text-2xl font-extrabold text-slate-900">Ulasan Saya</h1>
-        <p class="text-sm text-slate-500 mt-1">Daftar ulasan yang pernah Anda kirim.</p>
+        {{-- <p class="text-sm text-slate-500 mt-1">Daftar ulasan yang pernah Anda kirim.</p> --}}
     </div>
 
     <div class="space-y-4">

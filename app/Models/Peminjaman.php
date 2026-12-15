@@ -27,6 +27,11 @@ class Peminjaman extends Model
         'statusPengembalian',
     ];
 
+    public function isPendingConfirmation(): bool
+    {
+        return $this->statusPengembalian === 'Menunggu Konfirmasi';
+    }
+
     public function buku()
     {
         return $this->belongsTo(Buku::class, 'idBuku', 'idBuku');

@@ -21,9 +21,22 @@ class Booking extends Model
         'idMember',
         'idBuku',
         'waktuBooking',
+        'batasAmbil',
         'posisiAntrian',
         'statusBooking',
     ];
+
+    protected $casts = [
+        'waktuBooking' => 'datetime',
+        'batasAmbil' => 'datetime',
+    ];
+
+    public function isReadyToClaim(): bool
+    {
+        return $this->statusBooking === 'Aktif'
+            && ! is_null($this->batasAmbil)
+            && now()->lessThanOrEqualTo($this->batasAmbil);
+    }
 
     public function buku()
     {

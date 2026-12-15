@@ -6,11 +6,10 @@
     <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
             <h1 class="text-2xl font-extrabold text-slate-900">Kasir & Riwayat Pembayaran Denda</h1>
-            <p class="text-sm text-slate-500 mt-1">Catat pelunasan denda keterlambatan pengembalian buku dari member dan terbitkan struk.</p>
         </div>
         <a href="{{ route('denda.create') }}"
            class="inline-flex items-center justify-center px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold rounded-xl shadow-sm transition">
-            + Input Pembayaran Denda
+            Input Pembayaran Denda
         </a>
     </div>
 
@@ -53,7 +52,7 @@
                             <td class="py-3.5 px-5 text-slate-600">{{ $item->namaAdmin }}</td>
                             <td class="py-3.5 px-5 text-center">
                                 <a href="{{ route('denda.show', $item->idDenda) }}" class="text-blue-600 hover:underline font-semibold text-xs">
-                                    Lihat Struk →
+                                    Lihat Struk
                                 </a>
                             </td>
                         </tr>

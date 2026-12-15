@@ -222,7 +222,7 @@
             <div x-show="activeTab === 'katalog'" class="space-y-6">
                 <div class="flex justify-end">
                     <a href="{{ route('member.books.index') }}" class="text-xs font-semibold text-blue-600 hover:underline">
-                        Lihat katalog lengkap →
+                        Lihat selengkapnya
                     </a>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">

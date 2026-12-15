@@ -6,7 +6,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Upgrade Member Premium | BukuBook</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         body { font-family: 'Inter', sans-serif; }
         @media print {
@@ -40,8 +40,9 @@
             }
             #area-struk-cetak {
                 position: static !important;
-                width: 360px;
-                margin: 16px auto 0 auto;
+                width: 380px;
+                max-width: 100%;
+                margin: 20px auto 0 auto;
                 box-shadow: none !important;
                 page-break-inside: avoid;
                 break-inside: avoid;
@@ -56,10 +57,10 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex justify-between items-center">
             <div class="flex items-center gap-5">
                 <a href="{{ route('member.dashboard') }}" class="flex items-center gap-2">
-                        <div class="p-1 rounded-xl bg-blue-50/70 border border-blue-100 group-hover:border-blue-200 transition">
-                            <img src="{{ asset('images/logobbnew.jpeg') }}" alt="Logo BukuBook" class="h-8 w-8 object-contain rounded-lg">
-                        </div>
-                        <span class="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-blue-600">BukuBook</span>
+                    <div class="p-1 rounded-xl bg-blue-50/70 border border-blue-100 group-hover:border-blue-200 transition">
+                        <img src="{{ asset('images/logobbnew.jpeg') }}" alt="Logo BukuBook" class="h-8 w-8 object-contain rounded-lg">
+                    </div>
+                    <span class="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-blue-600">BukuBook</span>
                 </a>
             </div>
 
@@ -232,24 +233,63 @@
                 <div id="area-struk-cetak">
                     @if (session('struk_digital'))
                         @php $struk = (object) session('struk_digital'); @endphp
-                        <div class="bg-white rounded-3xl shadow-sm border-2 border-emerald-400 p-6 font-mono text-xs">
-                            <div class="flex items-center justify-between border-b border-dashed border-slate-300 pb-3 mb-3">
-                                <div>
-                                    <p class="font-bold text-sm text-slate-900">E-RECEIPT BUKUBOOK</p>
-                                    <p class="text-emerald-600 font-semibold">STATUS: LUNAS (MIDTRANS VERIFIED)</p>
+                        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8 text-xs sm:text-sm">
+                            <!-- Header Struk (Konsisten dengan Struk Denda) -->
+                            <div class="text-center">
+                                <h2 class="text-base sm:text-lg font-extrabold tracking-wide text-slate-900 uppercase">BUKUBOOK LIBRARY</h2>
+                                <p class="text-xs text-slate-500 mt-1">Bukti Pembayaran Langganan Premium</p>
+                                <p class="text-xs font-mono text-slate-500 tracking-wider mt-2">{{ $struk->noReferensi }}</p>
+                            </div>
+
+                            <hr class="border-dashed border-slate-200 my-5">
+
+                            <!-- Detail Transaksi -->
+                            <div class="space-y-2.5">
+                                <div class="flex justify-between items-center gap-4">
+                                    <span class="text-slate-500">ID Struk</span>
+                                    <span class="font-bold text-slate-900">{{ $struk->idStruk }}</span>
+                                </div>
+                            <div class="flex justify-between items-center gap-4">
+                                <span class="text-slate-500">Tanggal Bayar</span>
+                                <span class="text-slate-800">
+                                    {{ \Carbon\Carbon::parse($struk->tanggalCetak)->timezone('Asia/Jakarta')->format('d/m/Y H:i') }} WIB
+                                </span>
+                            </div>
+                                @if ($member)
+                                    <div class="flex justify-between items-center gap-4">
+                                        <span class="text-slate-500">Nama Member</span>
+                                        <span class="font-bold text-slate-900">{{ $member->nama }}</span>
+                                    </div>
+                                @endif
+                                <div class="flex justify-between items-start gap-4">
+                                    <span class="text-slate-500 shrink-0">Rincian</span>
+                                    <span class="text-slate-800 text-right leading-relaxed">{{ $struk->rincianTransaksi }}</span>
                                 </div>
                             </div>
-                            <div class="space-y-1.5 text-slate-700">
-                                <p><span class="text-slate-400">ID Struk :</span> {{ $struk->idStruk }}</p>
-                                <p><span class="text-slate-400">Order ID :</span> {{ $struk->noReferensi }}</p>
-                                <p><span class="text-slate-400">Waktu    :</span> {{ $struk->tanggalCetak }}</p>
-                                <hr class="border-dashed border-slate-300 my-2">
-                                <p class="leading-relaxed">{{ $struk->rincianTransaksi }}</p>
-                                <hr class="border-dashed border-slate-300 my-2">
-                                <p class="text-sm font-bold text-slate-900">TOTAL DIBAYAR: Rp {{ number_format($struk->totalBiaya, 0, ',', '.') }}</p>
+
+                            <hr class="border-dashed border-slate-200 my-5">
+
+                            <!-- Ringkasan Pembayaran -->
+                            <div class="space-y-2.5">
+                                <div class="flex justify-between items-center gap-4">
+                                    <span class="font-bold text-slate-900">Total Dibayar</span>
+                                    <span class="font-bold text-slate-900">Rp {{ number_format($struk->totalBiaya, 0, ',', '.') }}</span>
+                                </div>
+                                <div class="flex justify-between items-center gap-4">
+                                    <span class="text-slate-500">Metode Bayar</span>
+                                    <span class="text-slate-800">Cashless (Midtrans)</span>
+                                </div>
+                                <div class="flex justify-between items-center gap-4">
+                                    <span class="text-slate-500">Status</span>
+                                    <span class="text-slate-800 font-semibold">Lunas</span>
+                                </div>
                             </div>
-                            <div class="mt-4 pt-3 border-t border-dashed border-slate-300 no-print">
-                                <button type="button" onclick="window.print()" class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 text-white font-sans text-xs font-bold hover:bg-emerald-700 transition shadow-sm cursor-pointer">
+
+                            <hr class="border-dashed border-slate-200 mt-5">
+
+                            <!-- Tombol Cetak (Tersembunyi Saat Print) -->
+                            <div class="mt-5 no-print">
+                                <button type="button" onclick="window.print()" class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition shadow-sm cursor-pointer">
                                     Cetak Struk / Simpan PDF
                                 </button>
                             </div>

@@ -25,7 +25,7 @@ class LanggananPremiumController extends Controller
             'durasi' => 30,
         ],
         '6_bulan' => [
-            'nama'   => 'Premium 6 Bulan (Hemat 16.6%)',
+            'nama'   => 'Ultimate 6 Bulan (Hemat 16.6%)',
             'harga'  => 100000,
             'durasi' => 180,
         ],

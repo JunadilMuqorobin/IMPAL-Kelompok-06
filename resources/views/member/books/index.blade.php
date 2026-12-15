@@ -5,7 +5,7 @@
 @section('content')
     <div class="bg-gradient-to-r from-blue-600 via-blue-700 to-indigo-800 rounded-3xl p-6 sm:p-8 text-white">
         <h1 class="text-2xl sm:text-3xl font-extrabold">Jelajahi Katalog Buku</h1>
-        <p class="text-blue-100 text-sm mt-2">Cari, filter, dan pinjam buku favoritmu. Member Premium juga bisa membuat reservasi.</p>
+        <p class="text-blue-100 text-sm mt-2">Cari, filter, dan pinjam buku favoritmu. Member Premium juga bisa membuat reservasi saat stok habis.</p>
     </div>
 
     <div class="bg-white rounded-2xl border border-slate-200 p-5">
@@ -57,15 +57,15 @@
                     <div class="flex justify-between items-center gap-2">
                         <span class="px-2.5 py-0.5 text-[10px] font-bold bg-blue-100 text-blue-700 rounded-full">{{ $item->kategori }}</span>
                         <span class="px-2 py-0.5 text-[10px] font-bold rounded-full
-                            {{ $item->status === 'Tersedia' ? 'bg-emerald-100 text-emerald-700' : ($item->status === 'Dipinjam' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700') }}">
-                            {{ $item->status }}
+                            {{ $item->stok_tersedia > 0 ? 'bg-emerald-100 text-emerald-700' : ($item->status === 'Dibooking' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700') }}">
+                            {{ $item->stok_tersedia > 0 ? 'Tersedia (' . $item->stok_tersedia . '/' . $item->stok . ')' : $item->status }}
                         </span>
                     </div>
-                    <h3 class="font-bold text-slate-800 leading-snug">{{ $item->judul }}</h3>
-                    <p class="text-xs text-slate-500">Pengarang: {{ $item->pengarang }}</p>
+                    <h3 class="font-bold text-slate-800 leading-snug line-clamp-2">{{ $item->judul }}</h3>
+                    <p class="text-xs text-slate-500 line-clamp-1">Pengarang: {{ $item->pengarang }}</p>
                 </div>
                 <div class="pt-4 border-t border-slate-100 mt-4 flex justify-between items-center text-xs">
-                    <span class="text-slate-400 font-mono">{{ $item->idBuku }}</span>
+                    <span class="text-slate-500">Stok: <strong class="text-slate-700">{{ $item->stok_tersedia }}/{{ $item->stok }}</strong></span>
                     <span class="text-amber-500 font-bold">★ {{ $item->rating }}</span>
                 </div>
             </a>

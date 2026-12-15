@@ -66,6 +66,27 @@ class AdminController extends Controller
                 return $item;
             });
 
+        // 5. Antrean Pengajuan Peminjaman Menunggu Konfirmasi Admin
+        $jumlahMenungguKonfirmasi = DB::table('peminjaman')
+            ->where('statusPengembalian', 'Menunggu Konfirmasi')
+            ->count();
+
+        $pengajuanPeminjaman = DB::table('peminjaman')
+            ->join('member', 'peminjaman.idMember', '=', 'member.idMember')
+            ->join('buku', 'peminjaman.idBuku', '=', 'buku.idBuku')
+            ->where('peminjaman.statusPengembalian', 'Menunggu Konfirmasi')
+            ->select(
+                'peminjaman.idPeminjaman',
+                'peminjaman.idMember',
+                'peminjaman.idBuku',
+                'peminjaman.tanggalPinjam',
+                'member.nama as namaMember',
+                'buku.judul as judulBuku'
+            )
+            ->orderBy('peminjaman.idPeminjaman', 'asc')
+            ->limit(5)
+            ->get();
+
         return view('admin.dashboard', compact(
             'totalBuku',
             'bukuTersedia',
@@ -79,7 +100,9 @@ class AdminController extends Controller
             'transaksiPremiumTerbaru',
             'totalPendapatanDenda',
             'jumlahTransaksiDenda',
-            'peminjamanTerlambat'
+            'peminjamanTerlambat',
+            'jumlahMenungguKonfirmasi',
+            'pengajuanPeminjaman'
         ));
     }
 }

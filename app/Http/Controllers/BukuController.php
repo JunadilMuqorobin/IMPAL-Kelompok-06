@@ -24,10 +24,124 @@ class BukuController extends Controller
 
     public function adminIndex(Request $request)
     {
-        $buku = $this->filterBuku($request, false)->orderBy('idBuku')->get();
-        $kategoris = Buku::query()->distinct()->orderBy('kategori')->pluck('kategori');
+        $this->expireAllStaleReservations();
 
-        return view('admin.books.index', compact('buku', 'kategoris'));
+        $buku = $this->filterBuku($request, false)
+            ->with(['activeLoans.member', 'activeBookings'])
+            ->orderBy('idBuku')
+            ->get();
+
+        $kategoris = Buku::query()->distinct()->orderBy('kategori')->pluck('kategori');
+        $jumlahMenungguKonfirmasi = Peminjaman::where('statusPengembalian', 'Menunggu Konfirmasi')->count();
+
+        return view('admin.books.index', compact('buku', 'kategoris', 'jumlahMenungguKonfirmasi'));
+    }
+
+    public function adminBorrowRequests(Request $request)
+    {
+        $this->expireAllStaleReservations();
+
+        $query = Peminjaman::with(['member', 'buku.activeLoans', 'buku.activeBookings'])
+            ->where('statusPengembalian', 'Menunggu Konfirmasi')
+            ->orderBy('idPeminjaman');
+
+        if ($request->filled('q')) {
+            $q = trim($request->input('q'));
+            $query->where(function (Builder $builder) use ($q) {
+                $builder->where('idPeminjaman', 'like', "%{$q}%")
+                    ->orWhere('idMember', 'like', "%{$q}%")
+                    ->orWhereHas('member', function (Builder $memberQuery) use ($q) {
+                        $memberQuery->where('nama', 'like', "%{$q}%");
+                    })
+                    ->orWhereHas('buku', function (Builder $bookQuery) use ($q) {
+                        $bookQuery->where('judul', 'like', "%{$q}%")
+                            ->orWhere('idBuku', 'like', "%{$q}%");
+                    });
+            });
+        }
+
+        $pengajuanList = $query->get();
+
+        return view('admin.books.borrow-requests', compact('pengajuanList'));
+    }
+
+    public function confirmBorrow(string $peminjaman)
+    {
+        $namaMember = null;
+        $judulBuku = null;
+
+        try {
+            DB::transaction(function () use ($peminjaman, &$namaMember, &$judulBuku) {
+                $loan = Peminjaman::where('idPeminjaman', $peminjaman)->lockForUpdate()->firstOrFail();
+
+                if ($loan->statusPengembalian !== 'Menunggu Konfirmasi') {
+                    $this->reject('Pengajuan peminjaman ini sudah diproses sebelumnya.');
+                }
+
+                $buku = Buku::where('idBuku', $loan->idBuku)->lockForUpdate()->firstOrFail();
+                $member = Member::where('idMember', $loan->idMember)->lockForUpdate()->firstOrFail();
+
+                $namaMember = $member->nama ?? $member->idMember;
+                $judulBuku = $buku->judul;
+
+                $this->expireStaleReservations($buku->idBuku);
+                $buku = $buku->fresh(['activeLoans', 'activeBookings']);
+
+                if ($buku->stok_tersedia <= 0) {
+                    $this->reject('Stok fisik buku "' . $buku->judul . '" saat ini habis (0 tersedia), tidak dapat mengonfirmasi peminjaman.');
+                }
+
+                $pinjamanFisikAktif = Peminjaman::where('idMember', $member->idMember)
+                    ->whereIn('statusPengembalian', ['Dipinjam', 'Terlambat'])
+                    ->count();
+
+                if ($pinjamanFisikAktif >= $member->maxPinjam) {
+                    $this->reject('Kuota peminjaman aktif member ' . $namaMember . ' sudah penuh (' . $member->maxPinjam . ' buku).');
+                }
+
+                $loan->update([
+                    'tanggalPinjam' => Carbon::today()->toDateString(),
+                    'batasKembali' => Carbon::today()->addDays((int) $member->durasiPinjamHari)->toDateString(),
+                    'statusPengembalian' => 'Dipinjam',
+                ]);
+
+                $this->syncStatus($buku->idBuku);
+            });
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors());
+        }
+
+        return back()->with('success', 'Peminjaman "' . $judulBuku . '" atas nama ' . $namaMember . ' berhasil dikonfirmasi. Stok buku telah dikurangi.');
+    }
+
+    public function rejectBorrow(string $peminjaman)
+    {
+        $namaMember = null;
+        $judulBuku = null;
+
+        try {
+            DB::transaction(function () use ($peminjaman, &$namaMember, &$judulBuku) {
+                $loan = Peminjaman::with(['member', 'buku'])
+                    ->where('idPeminjaman', $peminjaman)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($loan->statusPengembalian !== 'Menunggu Konfirmasi') {
+                    $this->reject('Pengajuan peminjaman ini sudah diproses sebelumnya.');
+                }
+
+                $namaMember = $loan->member->nama ?? $loan->idMember;
+                $judulBuku = $loan->buku->judul ?? $loan->idBuku;
+
+                $loan->update([
+                    'statusPengembalian' => 'Dibatalkan',
+                ]);
+            });
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors());
+        }
+
+        return back()->with('success', 'Pengajuan peminjaman "' . $judulBuku . '" atas nama ' . $namaMember . ' telah ditolak / dibatalkan.');
     }
 
     public function adminCreate()
@@ -41,20 +155,36 @@ class BukuController extends Controller
             'judul' => 'required|string|max:150',
             'pengarang' => 'required|string|max:100',
             'kategori' => 'required|string|max:50',
+            'stok' => 'required|integer|min:1|max:1000',
             'cover' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
+        $judulBersih = trim($data['judul']);
+        $duplikatBuku = Buku::whereRaw('LOWER(TRIM(judul)) = ?', [mb_strtolower($judulBersih)])->first();
+
+        if ($duplikatBuku) {
+            return back()
+                ->withInput($request->except('cover'))
+                ->with('duplicate_book', [
+                    'idBuku' => $duplikatBuku->idBuku,
+                    'judul' => $duplikatBuku->judul,
+                    'pengarang' => $duplikatBuku->pengarang,
+                    'stok' => $duplikatBuku->stok,
+                ]);
+        }
+
         $data['cover'] = $this->storeCover($request);
 
-        return $this->handle(function () use ($data) {
-            DB::transaction(function () use ($data) {
+        return $this->handle(function () use ($data, $judulBersih) {
+            DB::transaction(function () use ($data, $judulBersih) {
                 Buku::create([
                     'idBuku' => $this->generateId('buku', 'idBuku', 1, 'B'),
-                    'judul' => $data['judul'],
-                    'pengarang' => $data['pengarang'],
-                    'kategori' => $data['kategori'],
+                    'judul' => $judulBersih,
+                    'pengarang' => trim($data['pengarang']),
+                    'kategori' => trim($data['kategori']),
                     'status' => 'Tersedia',
                     'rating' => '0.0',
+                    'stok' => (int) $data['stok'],
                     'cover' => $data['cover'],
                 ]);
             });
@@ -63,7 +193,9 @@ class BukuController extends Controller
 
     public function adminShow(string $id)
     {
-        $buku = Buku::with(['peminjamans.member', 'bookings.member', 'ulasans.member'])->findOrFail($id);
+        $this->expireForBook($id);
+
+        $buku = Buku::with(['peminjamans.member', 'bookings.member', 'ulasans.member', 'activeLoans.member', 'activeBookings'])->findOrFail($id);
         $ulasans = $buku->ulasans->sortByDesc('tanggalUlasan');
         $average = $this->averageRating($ulasans);
 
@@ -72,7 +204,9 @@ class BukuController extends Controller
 
     public function adminEdit(string $id)
     {
-        $buku = Buku::findOrFail($id);
+        $this->expireForBook($id);
+
+        $buku = Buku::with(['activeLoans', 'activeBookings'])->findOrFail($id);
 
         return view('admin.books.edit', compact('buku'));
     }
@@ -83,14 +217,54 @@ class BukuController extends Controller
             'judul' => 'required|string|max:150',
             'pengarang' => 'required|string|max:100',
             'kategori' => 'required|string|max:50',
+            'stok' => 'required|integer|min:1|max:1000',
             'cover' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
-        $buku = Buku::findOrFail($id);
-        $data['cover'] = $this->storeCover($request, $buku->cover);
-        $buku->update($data);
+        $judulBersih = trim($data['judul']);
+        $duplikatLain = Buku::where('idBuku', '!=', $id)
+            ->whereRaw('LOWER(TRIM(judul)) = ?', [mb_strtolower($judulBersih)])
+            ->first();
 
-        return redirect()->route('admin.books.index')->with('success', 'Data buku berhasil diperbarui.');
+        if ($duplikatLain) {
+            return back()
+                ->withInput($request->except('cover'))
+                ->withErrors(['judul' => 'Judul buku "' . $duplikatLain->judul . '" sudah digunakan oleh buku lain (' . $duplikatLain->idBuku . ').']);
+        }
+
+        return $this->handle(function () use ($request, $data, $id, $judulBersih) {
+            DB::transaction(function () use ($request, $data, $id, $judulBersih) {
+                $buku = Buku::where('idBuku', $id)->lockForUpdate()->firstOrFail();
+
+                $this->expireStaleReservations($id);
+
+                $dipinjam = Peminjaman::where('idBuku', $id)
+                    ->whereIn('statusPengembalian', ['Dipinjam', 'Terlambat'])
+                    ->count();
+
+                $dialokasikan = $this->activeBookings($id)
+                    ->whereNotNull('batasAmbil')
+                    ->count();
+
+                $minimalStok = $dipinjam + $dialokasikan;
+
+                if ((int) $data['stok'] < $minimalStok) {
+                    $this->reject("Stok tidak boleh kurang dari {$minimalStok} karena sedang dipinjam atau dialokasikan untuk reservasi.");
+                }
+
+                $coverPath = $this->storeCover($request, $buku->cover);
+
+                $buku->update([
+                    'judul' => $judulBersih,
+                    'pengarang' => trim($data['pengarang']),
+                    'kategori' => trim($data['kategori']),
+                    'stok' => (int) $data['stok'],
+                    'cover' => $coverPath,
+                ]);
+
+                $this->expireStaleReservations($id);
+            });
+        }, 'Data buku berhasil diperbarui.', 'admin.books.index');
     }
 
     public function adminDestroy(string $id)
@@ -99,8 +273,8 @@ class BukuController extends Controller
             DB::transaction(function () use ($id) {
                 $buku = Buku::where('idBuku', $id)->lockForUpdate()->firstOrFail();
 
-                if (Peminjaman::where('idBuku', $id)->whereIn('statusPengembalian', ['Dipinjam', 'Terlambat'])->exists()) {
-                    $this->reject('Buku tidak dapat dihapus karena sedang dipinjam.');
+                if (Peminjaman::where('idBuku', $id)->whereIn('statusPengembalian', ['Menunggu Konfirmasi', 'Dipinjam', 'Terlambat'])->exists()) {
+                    $this->reject('Buku tidak dapat dihapus karena sedang dipinjam atau memiliki pengajuan peminjaman aktif.');
                 }
 
                 if ($this->activeBookings($id)->exists()) {
@@ -122,28 +296,44 @@ class BukuController extends Controller
         return $this->handle(function () use ($id) {
             DB::transaction(function () use ($id) {
                 Buku::where('idBuku', $id)->lockForUpdate()->firstOrFail();
-                $this->syncStatus($id);
+                $this->expireStaleReservations($id);
             });
-        }, 'Status buku berhasil disesuaikan dengan data transaksi.', 'admin.books.index');
+        }, 'Status dan alokasi stok buku berhasil disesuaikan.', 'admin.books.index');
     }
 
-    public function returnBook(string $id)
+    public function returnBook(Request $request, string $id)
     {
         $redirectDendaId = null;
+        $namaPeminjam = null;
 
         try {
-            DB::transaction(function () use ($id, &$redirectDendaId) {
+            DB::transaction(function () use ($request, $id, &$redirectDendaId, &$namaPeminjam) {
                 Buku::where('idBuku', $id)->lockForUpdate()->firstOrFail();
 
-                $loan = Peminjaman::where('idBuku', $id)
+                $activeQuery = Peminjaman::with('member')
+                    ->where('idBuku', $id)
                     ->whereIn('statusPengembalian', ['Dipinjam', 'Terlambat'])
-                    ->orderBy('tanggalPinjam')
-                    ->lockForUpdate()
-                    ->first();
+                    ->lockForUpdate();
 
-                if (! $loan) {
-                    $this->reject('Tidak ada peminjaman aktif pada buku ini.');
+                $idPeminjaman = $request->input('idPeminjaman');
+
+                if ($idPeminjaman) {
+                    $loan = (clone $activeQuery)->where('idPeminjaman', $idPeminjaman)->first();
+                    if (! $loan) {
+                        $this->reject('Data peminjaman aktif yang dipilih tidak ditemukan.');
+                    }
+                } else {
+                    $activeLoans = (clone $activeQuery)->orderBy('tanggalPinjam')->get();
+                    if ($activeLoans->isEmpty()) {
+                        $this->reject('Tidak ada peminjaman aktif pada buku ini.');
+                    }
+                    if ($activeLoans->count() > 1) {
+                        $this->reject('Terdapat lebih dari satu peminjam aktif. Pilih anggota yang mengembalikan buku terlebih dahulu.');
+                    }
+                    $loan = $activeLoans->first();
                 }
+
+                $namaPeminjam = $loan->member->nama ?? $loan->idMember;
 
                 $batasKembali = Carbon::parse($loan->batasKembali)->startOfDay();
                 if (Carbon::today()->greaterThan($batasKembali) || $loan->statusPengembalian === 'Terlambat') {
@@ -157,9 +347,8 @@ class BukuController extends Controller
                     'tanggalKembali' => Carbon::today()->toDateString(),
                 ]);
 
+                // Alokasikan eksemplar yang baru kembali ke antrean terdepan (batas 24 jam) jika ada
                 $this->expireStaleReservations($id);
-                $this->renumberQueue($id);
-                $this->syncStatus($id);
             });
         } catch (ValidationException $e) {
             return back()->withErrors($e->errors());
@@ -168,14 +357,16 @@ class BukuController extends Controller
         if ($redirectDendaId) {
             return redirect()
                 ->route('denda.create', ['idPeminjaman' => $redirectDendaId])
-                ->with('error', 'Buku melewati batas pengembalian! Silakan proses pembayaran denda keterlambatan terlebih dahulu.');
+                ->with('error', 'Buku atas nama ' . $namaPeminjam . ' melewati batas pengembalian! Silakan proses pembayaran denda keterlambatan terlebih dahulu.');
         }
 
-        return redirect()->route('admin.books.index')->with('success', 'Buku berhasil dikembalikan.');
+        return back()->with('success', 'Buku atas nama ' . $namaPeminjam . ' berhasil dikembalikan.');
     }
 
     public function statistics()
     {
+        $this->expireAllStaleReservations();
+
         $total = Buku::count();
         $available = Buku::where('status', 'Tersedia')->count();
         $borrowed = Buku::where('status', 'Dipinjam')->count();
@@ -203,7 +394,13 @@ class BukuController extends Controller
 
     public function index(Request $request)
     {
-        $buku = $this->filterBuku($request, true)->orderBy('judul')->get();
+        $this->expireAllStaleReservations();
+
+        $buku = $this->filterBuku($request, true)
+            ->with(['activeLoans', 'activeBookings'])
+            ->orderBy('judul')
+            ->get();
+
         $kategoris = Buku::query()->distinct()->orderBy('kategori')->pluck('kategori');
 
         return view('member.books.index', compact('buku', 'kategoris'));
@@ -213,16 +410,26 @@ class BukuController extends Controller
     {
         $this->expireForBook($id);
 
-        $buku = Buku::with('ulasans.member')->findOrFail($id);
+        $buku = Buku::with(['ulasans.member', 'activeLoans', 'activeBookings'])->findOrFail($id);
         $ulasans = $buku->ulasans->sortByDesc('tanggalUlasan');
         $average = $this->averageRating($ulasans);
 
         $member = Auth::guard('member')->user();
-        $sudahPinjam = Peminjaman::where('idMember', $member->idMember)->where('idBuku', $id)->exists();
+        $sudahPinjam = Peminjaman::where('idMember', $member->idMember)
+            ->where('idBuku', $id)
+            ->whereIn('statusPengembalian', ['Dipinjam', 'Terlambat', 'Dikembalikan'])
+            ->exists();
+
         $pinjamanAktifSaya = Peminjaman::where('idMember', $member->idMember)
             ->where('idBuku', $id)
             ->whereIn('statusPengembalian', ['Dipinjam', 'Terlambat'])
             ->first();
+
+        $pengajuanPendingSaya = Peminjaman::where('idMember', $member->idMember)
+            ->where('idBuku', $id)
+            ->where('statusPengembalian', 'Menunggu Konfirmasi')
+            ->first();
+
         $sudahUlas = Ulasan::where('idMember', $member->idMember)->where('idBuku', $id)->exists();
 
         $myBooking = Booking::where('idMember', $member->idMember)
@@ -230,8 +437,7 @@ class BukuController extends Controller
             ->where('statusBooking', 'Aktif')
             ->first();
 
-        $firstBooking = $this->activeBookings($id)->orderBy('posisiAntrian')->first();
-        $deadline = $this->pickupDeadline($id);
+        $jumlahAntrean = $this->activeBookings($id)->count();
 
         return view('member.books.show', compact(
             'buku',
@@ -239,10 +445,10 @@ class BukuController extends Controller
             'average',
             'sudahPinjam',
             'pinjamanAktifSaya',
+            'pengajuanPendingSaya',
             'sudahUlas',
             'myBooking',
-            'firstBooking',
-            'deadline'
+            'jumlahAntrean'
         ));
     }
 
@@ -254,26 +460,27 @@ class BukuController extends Controller
                 $member = $this->lockedMember();
 
                 $this->expireStaleReservations($id);
+                $buku = $buku->fresh(['activeLoans', 'activeBookings']);
 
-                if ($buku->fresh()->status !== 'Tersedia') {
-                    $this->reject('Buku ini belum tersedia untuk dipinjam.');
+                if ($buku->stok_tersedia <= 0) {
+                    $this->reject('Stok buku ini sedang habis atau sedang dialokasikan untuk antrean reservasi.');
                 }
 
-                $aktif = Peminjaman::where('idMember', $member->idMember)
-                    ->where('statusPengembalian', 'Dipinjam')
+                $aktifDanPending = Peminjaman::where('idMember', $member->idMember)
+                    ->whereIn('statusPengembalian', ['Menunggu Konfirmasi', 'Dipinjam', 'Terlambat'])
                     ->count();
 
-                if ($aktif >= $member->maxPinjam) {
-                    $this->reject('Kuota peminjaman Anda sudah penuh (' . $member->maxPinjam . ' buku).');
+                if ($aktifDanPending >= $member->maxPinjam) {
+                    $this->reject('Kuota peminjaman Anda sudah penuh (' . $member->maxPinjam . ' buku termasuk pengajuan yang menunggu konfirmasi).');
                 }
 
                 $duplikat = Peminjaman::where('idMember', $member->idMember)
                     ->where('idBuku', $id)
-                    ->where('statusPengembalian', 'Dipinjam')
+                    ->whereIn('statusPengembalian', ['Menunggu Konfirmasi', 'Dipinjam', 'Terlambat'])
                     ->exists();
 
                 if ($duplikat) {
-                    $this->reject('Anda sedang meminjam buku yang sama.');
+                    $this->reject('Anda sudah mengajukan peminjaman atau sedang meminjam buku yang sama.');
                 }
 
                 Peminjaman::create([
@@ -283,12 +490,31 @@ class BukuController extends Controller
                     'tanggalPinjam' => Carbon::today()->toDateString(),
                     'batasKembali' => Carbon::today()->addDays((int) $member->durasiPinjamHari)->toDateString(),
                     'tanggalKembali' => null,
-                    'statusPengembalian' => 'Dipinjam',
+                    'statusPengembalian' => 'Menunggu Konfirmasi',
                 ]);
-
-                $this->syncStatus($id);
             });
-        }, 'Buku berhasil dipinjam. Jangan lupa dikembalikan tepat waktu.', 'member.books.show', [$id]);
+        }, 'Pengajuan peminjaman berhasil dikirim! Silakan datang ke perpustakaan agar Admin mengonfirmasi peminjaman Anda.', 'member.books.show', [$id]);
+    }
+
+    public function cancelBorrow(string $peminjaman)
+    {
+        return $this->handle(function () use ($peminjaman) {
+            DB::transaction(function () use ($peminjaman) {
+                $loan = Peminjaman::where('idPeminjaman', $peminjaman)->lockForUpdate()->firstOrFail();
+
+                if ($loan->idMember !== Auth::guard('member')->user()->idMember) {
+                    $this->reject('Pengajuan peminjaman ini bukan milik Anda.');
+                }
+
+                if ($loan->statusPengembalian !== 'Menunggu Konfirmasi') {
+                    $this->reject('Hanya pengajuan yang masih menunggu konfirmasi yang dapat dibatalkan.');
+                }
+
+                $loan->update([
+                    'statusPengembalian' => 'Dibatalkan',
+                ]);
+            });
+        }, 'Pengajuan peminjaman berhasil dibatalkan.', 'member.books.borrowed');
     }
 
     public function reserve(string $id)
@@ -299,22 +525,23 @@ class BukuController extends Controller
                 $member = $this->lockedMember();
 
                 $this->expireStaleReservations($id);
+                $buku = $buku->fresh(['activeLoans', 'activeBookings']);
 
                 if (! $member->isPremium && $member->tipeMember !== 'Premium') {
                     $this->reject('Fitur reservasi hanya tersedia untuk member Premium.');
                 }
 
-                if ($buku->fresh()->status !== 'Dipinjam') {
-                    $this->reject('Reservasi hanya dapat dilakukan pada buku yang sedang dipinjam.');
+                if ($buku->stok_tersedia > 0) {
+                    $this->reject('Stok buku masih tersedia (' . $buku->stok_tersedia . ' eksemplar), silakan langsung pinjam buku ini.');
                 }
 
                 $sedangDipinjamSendiri = Peminjaman::where('idMember', $member->idMember)
                     ->where('idBuku', $id)
-                    ->whereIn('statusPengembalian', ['Dipinjam', 'Terlambat'])
+                    ->whereIn('statusPengembalian', ['Menunggu Konfirmasi', 'Dipinjam', 'Terlambat'])
                     ->exists();
 
                 if ($sedangDipinjamSendiri) {
-                    $this->reject('Anda sedang meminjam buku ini, sehingga tidak dapat melakukan reservasi.');
+                    $this->reject('Anda sudah mengajukan atau sedang meminjam buku ini, sehingga tidak dapat melakukan reservasi.');
                 }
 
                 $duplikat = $this->activeBookings($id)
@@ -332,13 +559,14 @@ class BukuController extends Controller
                     'idMember' => $member->idMember,
                     'idBuku' => $id,
                     'waktuBooking' => Carbon::now()->format('Y-m-d H:i:s'),
+                    'batasAmbil' => null,
                     'posisiAntrian' => $posisi,
                     'statusBooking' => 'Aktif',
                 ]);
 
                 $this->syncStatus($id);
             });
-        }, 'Reservasi berhasil dibuat. Status buku tetap Dipinjam hingga dikembalikan.', 'member.books.show', [$id]);
+        }, 'Reservasi berhasil dibuat. Anda akan mendapat waktu konfirmasi 24 jam saat buku dikembalikan.', 'member.books.show', [$id]);
     }
 
     public function cancelReservation(string $booking)
@@ -358,9 +586,12 @@ class BukuController extends Controller
                 $idBuku = $reservasi->idBuku;
                 Buku::where('idBuku', $idBuku)->lockForUpdate()->firstOrFail();
 
-                $reservasi->update(['statusBooking' => 'Dibatalkan']);
-                $this->renumberQueue($idBuku);
-                $this->syncStatus($idBuku);
+                $reservasi->update([
+                    'statusBooking' => 'Dibatalkan',
+                    'batasAmbil' => null,
+                ]);
+
+                $this->expireStaleReservations($idBuku);
             });
         }, 'Reservasi berhasil dibatalkan.', 'member.books.reservations');
     }
@@ -371,35 +602,34 @@ class BukuController extends Controller
             DB::transaction(function () use ($booking) {
                 $reservasi = Booking::where('idBooking', $booking)->lockForUpdate()->firstOrFail();
                 $idBuku = $reservasi->idBuku;
-                $buku = Buku::where('idBuku', $idBuku)->lockForUpdate()->firstOrFail();
+                Buku::where('idBuku', $idBuku)->lockForUpdate()->firstOrFail();
                 $member = $this->lockedMember();
 
                 $this->expireStaleReservations($idBuku);
+                $reservasi = $reservasi->fresh();
 
                 if ($reservasi->idMember !== $member->idMember) {
                     $this->reject('Reservasi ini bukan milik Anda.');
                 }
 
                 if ($reservasi->statusBooking !== 'Aktif') {
-                    $this->reject('Reservasi ini sudah tidak aktif.');
+                    $this->reject('Reservasi ini sudah tidak aktif atau batas waktu konfirmasi 24 jam telah berakhir.');
                 }
 
-                if ($buku->fresh()->status !== 'Dibooking') {
-                    $this->reject('Buku belum siap diambil.');
+                if (is_null($reservasi->batasAmbil)) {
+                    $this->reject('Buku belum tersedia untuk giliran antrean Anda.');
                 }
 
-                $first = $this->activeBookings($idBuku)->orderBy('posisiAntrian')->first();
-
-                if (! $first || $first->idBooking !== $reservasi->idBooking) {
-                    $this->reject('Baru giliran Anda yang dapat mengambil buku ini.');
+                if (Carbon::now()->greaterThan($reservasi->batasAmbil)) {
+                    $this->reject('Batas waktu konfirmasi 24 jam telah berakhir.');
                 }
 
                 $aktif = Peminjaman::where('idMember', $member->idMember)
-                    ->where('statusPengembalian', 'Dipinjam')
+                    ->whereIn('statusPengembalian', ['Dipinjam', 'Terlambat'])
                     ->count();
 
                 if ($aktif >= $member->maxPinjam) {
-                    $this->reject('Kuota peminjaman Anda sudah penuh.');
+                    $this->reject('Kuota peminjaman Anda sudah penuh (' . $member->maxPinjam . ' buku).');
                 }
 
                 Peminjaman::create([
@@ -412,11 +642,16 @@ class BukuController extends Controller
                     'statusPengembalian' => 'Dipinjam',
                 ]);
 
-                $reservasi->update(['statusBooking' => 'Selesai']);
+                $reservasi->update([
+                    'statusBooking' => 'Selesai',
+                    'batasAmbil' => null,
+                ]);
+
                 $this->renumberQueue($idBuku);
+                $this->allocateAvailableCopies($idBuku);
                 $this->syncStatus($idBuku);
             });
-        }, 'Buku berhasil diambil. Status buku kembali Dipinjam.', 'member.books.borrowed');
+        }, 'Konfirmasi berhasil! Buku resmi masuk ke daftar pinjaman Anda.', 'member.books.borrowed');
     }
 
     public function myBorrowed()
@@ -431,6 +666,7 @@ class BukuController extends Controller
         $peminjamans = Peminjaman::with('buku')
             ->where('idMember', $idMember)
             ->orderByDesc('tanggalPinjam')
+            ->orderByDesc('idPeminjaman')
             ->get();
 
         return view('member.books.borrowed', compact('peminjamans'));
@@ -440,15 +676,9 @@ class BukuController extends Controller
     {
         $idMember = Auth::guard('member')->user()->idMember;
 
-        Booking::where('idMember', $idMember)
-            ->where('statusBooking', 'Aktif')
-            ->pluck('idBuku')
-            ->unique()
-            ->each(function ($idBuku) {
-                $this->expireForBook($idBuku);
-            });
+        $this->expireAllStaleReservations();
 
-        $bookings = Booking::with('buku')
+        $bookings = Booking::with(['buku.activeLoans', 'buku.activeBookings'])
             ->where('idMember', $idMember)
             ->orderByRaw("FIELD(statusBooking, 'Aktif', 'Selesai', 'Dibatalkan')")
             ->orderBy('posisiAntrian')
@@ -469,7 +699,10 @@ class BukuController extends Controller
                 Buku::where('idBuku', $id)->lockForUpdate()->firstOrFail();
                 $idMember = Auth::guard('member')->user()->idMember;
 
-                $pernahPinjam = Peminjaman::where('idMember', $idMember)->where('idBuku', $id)->exists();
+                $pernahPinjam = Peminjaman::where('idMember', $idMember)
+                    ->where('idBuku', $id)
+                    ->whereIn('statusPengembalian', ['Dipinjam', 'Terlambat', 'Dikembalikan'])
+                    ->exists();
 
                 if (! $pernahPinjam) {
                     $this->reject('Anda hanya dapat mengulas buku yang pernah dipinjam.');
@@ -513,7 +746,7 @@ class BukuController extends Controller
     }
 
     /* ============================================================
-     | HELPERS
+     | HELPERS STOK & ANTREAN PRIORITAS 24 JAM
      ============================================================ */
 
     private function storeCover(Request $request, ?string $old = null): ?string
@@ -577,13 +810,28 @@ class BukuController extends Controller
 
     private function syncStatus(string $idBuku): void
     {
-        $adaPinjaman = Peminjaman::where('idBuku', $idBuku)
+        $buku = Buku::where('idBuku', $idBuku)->first();
+        if (! $buku) {
+            return;
+        }
+
+        $dipinjam = Peminjaman::where('idBuku', $idBuku)
             ->whereIn('statusPengembalian', ['Dipinjam', 'Terlambat'])
-            ->exists();
+            ->count();
 
-        $adaBooking = $this->activeBookings($idBuku)->exists();
+        $dialokasikan = $this->activeBookings($idBuku)
+            ->whereNotNull('batasAmbil')
+            ->count();
 
-        $status = $adaPinjaman ? 'Dipinjam' : ($adaBooking ? 'Dibooking' : 'Tersedia');
+        $tersedia = max(0, (int) $buku->stok - $dipinjam - $dialokasikan);
+
+        if ($tersedia > 0) {
+            $status = 'Tersedia';
+        } elseif ($dialokasikan > 0) {
+            $status = 'Dibooking';
+        } else {
+            $status = 'Dipinjam';
+        }
 
         Buku::where('idBuku', $idBuku)->update(['status' => $status]);
     }
@@ -591,68 +839,74 @@ class BukuController extends Controller
     private function renumberQueue(string $idBuku): void
     {
         $antrian = $this->activeBookings($idBuku)
+            ->orderByRaw('CASE WHEN batasAmbil IS NOT NULL THEN 0 ELSE 1 END')
             ->orderBy('posisiAntrian')
             ->orderBy('waktuBooking')
             ->get();
 
         foreach ($antrian as $index => $booking) {
             $posisi = $index + 1;
-            $perubahan = [];
-
             if ((int) $booking->posisiAntrian !== $posisi) {
-                $perubahan['posisiAntrian'] = $posisi;
-            }
-
-            if ($posisi === 1) {
-                $perubahan['waktuBooking'] = Carbon::now()->format('Y-m-d H:i:s');
-            }
-
-            if ($perubahan) {
-                $booking->update($perubahan);
+                $booking->update(['posisiAntrian' => $posisi]);
             }
         }
     }
 
-    private function pickupDeadline(string $idBuku): ?Carbon
+    private function allocateAvailableCopies(string $idBuku): void
     {
-        $pinjamanAktif = Peminjaman::where('idBuku', $idBuku)
+        $buku = Buku::where('idBuku', $idBuku)->first();
+        if (! $buku) {
+            return;
+        }
+
+        $dipinjam = Peminjaman::where('idBuku', $idBuku)
             ->whereIn('statusPengembalian', ['Dipinjam', 'Terlambat'])
-            ->exists();
+            ->count();
 
-        if ($pinjamanAktif) {
-            return null;
+        $sudahDialokasikan = $this->activeBookings($idBuku)
+            ->whereNotNull('batasAmbil')
+            ->count();
+
+        $slotKosong = max(0, (int) $buku->stok - $dipinjam - $sudahDialokasikan);
+
+        if ($slotKosong <= 0) {
+            return;
         }
 
-        $first = $this->activeBookings($idBuku)->orderBy('posisiAntrian')->first();
+        $menunggu = $this->activeBookings($idBuku)
+            ->whereNull('batasAmbil')
+            ->orderBy('posisiAntrian')
+            ->orderBy('waktuBooking')
+            ->take($slotKosong)
+            ->get();
 
-        if (! $first) {
-            return null;
+        foreach ($menunggu as $booking) {
+            $booking->update([
+                'batasAmbil' => Carbon::now()->addHours(24)->format('Y-m-d H:i:s'),
+            ]);
         }
-
-        return Carbon::parse($first->waktuBooking)
-            ->addDays((int) config('booking.pickup_days', 2))
-            ->endOfDay();
     }
 
     private function expireStaleReservations(string $idBuku): void
     {
-        $adaYangKedaluwarsa = false;
+        $now = Carbon::now();
 
-        while ($first = $this->activeBookings($idBuku)->orderBy('posisiAntrian')->first()) {
-            $deadline = $this->pickupDeadline($idBuku);
+        $expired = $this->activeBookings($idBuku)
+            ->whereNotNull('batasAmbil')
+            ->where('batasAmbil', '<', $now)
+            ->orderBy('posisiAntrian')
+            ->get();
 
-            if (! $deadline || Carbon::now()->lessThanOrEqualTo($deadline)) {
-                break;
-            }
-
-            $first->update(['statusBooking' => 'Dibatalkan']);
-            $this->renumberQueue($idBuku);
-            $adaYangKedaluwarsa = true;
+        foreach ($expired as $booking) {
+            $booking->update([
+                'statusBooking' => 'Dibatalkan',
+                'batasAmbil' => null,
+            ]);
         }
 
-        if ($adaYangKedaluwarsa) {
-            $this->syncStatus($idBuku);
-        }
+        $this->renumberQueue($idBuku);
+        $this->allocateAvailableCopies($idBuku);
+        $this->syncStatus($idBuku);
     }
 
     private function expireForBook(string $idBuku): void
@@ -662,6 +916,19 @@ class BukuController extends Controller
                 $this->expireStaleReservations($idBuku);
             }
         });
+    }
+
+    private function expireAllStaleReservations(): void
+    {
+        $bookIds = Booking::where('statusBooking', 'Aktif')
+            ->whereNotNull('batasAmbil')
+            ->where('batasAmbil', '<', Carbon::now())
+            ->pluck('idBuku')
+            ->unique();
+
+        foreach ($bookIds as $idBuku) {
+            $this->expireForBook($idBuku);
+        }
     }
 
     private function averageRating(Collection $ulasan): string

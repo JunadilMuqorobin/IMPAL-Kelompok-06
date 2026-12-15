@@ -1,11 +1,11 @@
 <?php
 
+use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BukuController;
 use App\Http\Controllers\LanggananPremiumController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\PembayaranDendaController;
-use App\Http\Controllers\AdminController;
 use Illuminate\Support\Facades\Route;
 
 // Landing Page
@@ -29,15 +29,14 @@ Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 // Manajemen Buku - Admin
 Route::middleware(['auth:admin'])->group(function () {
-    // Route::get('/admin/dashboard', function () {
-    //     return redirect()->route('admin.books.index');
-    // })->name('admin.dashboard');
+
     Route::get('/admin/dashboard', [AdminController::class, 'dashboard'])->name('admin.dashboard');
 
     Route::get('/admin/books', [BukuController::class, 'adminIndex'])->name('admin.books.index');
     Route::get('/admin/books/create', [BukuController::class, 'adminCreate'])->name('admin.books.create');
     Route::post('/admin/books', [BukuController::class, 'adminStore'])->name('admin.books.store');
     Route::get('/admin/books/statistics', [BukuController::class, 'statistics'])->name('admin.books.statistics');
+    Route::get('/admin/books/borrow-requests', [BukuController::class, 'adminBorrowRequests'])->name('admin.books.borrow-requests');
 
     Route::get('/admin/books/{buku}', [BukuController::class, 'adminShow'])->name('admin.books.show');
     Route::get('/admin/books/{buku}/edit', [BukuController::class, 'adminEdit'])->name('admin.books.edit');
@@ -45,6 +44,9 @@ Route::middleware(['auth:admin'])->group(function () {
     Route::delete('/admin/books/{buku}', [BukuController::class, 'adminDestroy'])->name('admin.books.destroy');
     Route::patch('/admin/books/{buku}/status', [BukuController::class, 'updateStatus'])->name('admin.books.status');
     Route::post('/admin/books/{buku}/return', [BukuController::class, 'returnBook'])->name('admin.books.return');
+
+    Route::post('/admin/borrows/{peminjaman}/confirm', [BukuController::class, 'confirmBorrow'])->name('admin.borrows.confirm');
+    Route::post('/admin/borrows/{peminjaman}/reject', [BukuController::class, 'rejectBorrow'])->name('admin.borrows.reject');
 
     // Sisi Admin: Monitoring Transaksi Premium (Read-Only tanpa konfirmasi manual)
     Route::get('/admin/monitoring/premium', [LanggananPremiumController::class, 'adminMonitoring'])->name('admin.premium.monitoring');
@@ -70,12 +72,9 @@ Route::middleware(['auth:member'])->group(function () {
     Route::post('/member/books/{buku}/reserve', [BukuController::class, 'reserve'])->name('member.books.reserve');
     Route::post('/member/books/{buku}/review', [BukuController::class, 'storeReview'])->name('member.books.review');
 
+    Route::post('/member/borrows/{peminjaman}/cancel', [BukuController::class, 'cancelBorrow'])->name('member.borrows.cancel');
     Route::post('/member/bookings/{booking}/claim', [BukuController::class, 'claimReservation'])->name('member.bookings.claim');
     Route::post('/member/bookings/{booking}/cancel', [BukuController::class, 'cancelReservation'])->name('member.bookings.cancel');
-
-    // Sisi Member: Self-Service Upgrade & Pembayaran Cashless
-    Route::get('/member/upgrade-premium', [LanggananPremiumController::class, 'index'])->name('member.premium.index');
-    Route::post('/member/upgrade-premium', [LanggananPremiumController::class, 'store'])->name('member.premium.store');
 
     // Sisi Member: Self-Service Upgrade & Pembayaran Cashless (Midtrans Snap)
     Route::get('/member/upgrade-premium', [LanggananPremiumController::class, 'index'])->name('member.premium.index');

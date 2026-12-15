@@ -6,21 +6,25 @@
     <!-- Header Selamat Datang & Aksi Cepat -->
     <div class="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
         <div>
-            {{-- <span class="px-3 py-1 text-xs font-semibold bg-blue-50 text-blue-600 rounded-full inline-block mb-2">
-                Panel Control Admin
-            </span> --}}
             <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900">
                 Halo, {{ Auth::guard('admin')->user()->nama ?? 'Admin' }}!
             </h1>
             <p class="text-sm text-slate-500 mt-1">
-                Pantau koleksi buku, transaksi langganan Midtrans secara otomatis, serta proses pelunasan denda keterlambatan member.
+                Pantau koleksi buku, konfirmasi peminjaman member di tempat, transaksi Midtrans, serta pelunasan denda keterlambatan.
             </p>
         </div>
 
         <div class="flex flex-wrap gap-3 shrink-0">
+            <a href="{{ route('admin.books.borrow-requests') }}"
+               class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-sm transition inline-flex items-center gap-2">
+                <span>Konfirmasi Peminjaman</span>
+                @if($jumlahMenungguKonfirmasi > 0)
+                    <span class="px-2 py-0.5 text-xs font-extrabold bg-white text-emerald-700 rounded-full">{{ $jumlahMenungguKonfirmasi }}</span>
+                @endif
+            </a>
             <a href="{{ route('admin.books.create') }}"
                class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl shadow-sm transition">
-                + Tambah Buku
+                Tambah Buku
             </a>
             <a href="{{ route('denda.create') }}"
                class="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold rounded-xl shadow-sm transition">
@@ -32,6 +36,23 @@
             </a>
         </div>
     </div>
+
+    @if($jumlahMenungguKonfirmasi > 0)
+        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+                <p class="text-sm font-bold text-amber-900">
+                    Terdapat {{ $jumlahMenungguKonfirmasi }} Pengajuan Peminjaman Menunggu Konfirmasi
+                </p>
+                <p class="text-xs text-amber-700 mt-0.5">
+                    Pastikan member hadir di meja layanan perpustakaan sebelum menyetujui peminjaman dan mengurangi stok buku.
+                </p>
+            </div>
+            <a href="{{ route('admin.books.borrow-requests') }}"
+               class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl shrink-0 text-center transition">
+                Tinjau Sekarang →
+            </a>
+        </div>
+    @endif
 
     <!-- 4 Kartu Metrik Utama -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -102,11 +123,23 @@
     </div>
 
     <!-- Menu Navigasi Modul Admin -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+        <a href="{{ route('admin.books.borrow-requests') }}" class="group bg-white rounded-2xl border border-slate-200 p-5 hover:border-emerald-400 hover:shadow-sm transition">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Verifikasi Fisik</span>
+                @if($jumlahMenungguKonfirmasi > 0)
+                    <span class="px-2 py-0.5 text-[11px] font-bold bg-amber-100 text-amber-700 rounded-full">{{ $jumlahMenungguKonfirmasi }} Baru</span>
+                @endif
+            </div>
+            <h2 class="text-base font-bold text-slate-900">Konfirmasi Peminjaman</h2>
+            <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+                Setujui atau tolak pengajuan peminjaman member yang datang ke perpustakaan sebelum mengurangi stok buku.
+            </p>
+        </a>
+
         <a href="{{ route('admin.books.index') }}" class="group bg-white rounded-2xl border border-slate-200 p-5 hover:border-blue-400 hover:shadow-sm transition">
             <div class="flex items-center justify-between mb-2">
                 <span class="text-xs font-bold uppercase tracking-wider text-blue-600">Modul Katalog</span>
-                <span class="text-slate-400 group-hover:text-blue-600 transition"></span>
             </div>
             <h2 class="text-base font-bold text-slate-900">Manajemen Koleksi Buku</h2>
             <p class="text-xs text-slate-500 mt-1 leading-relaxed">
@@ -117,7 +150,6 @@
         <a href="{{ route('denda.index') }}" class="group bg-white rounded-2xl border border-slate-200 p-5 hover:border-amber-400 hover:shadow-sm transition">
             <div class="flex items-center justify-between mb-2">
                 <span class="text-xs font-bold uppercase tracking-wider text-amber-600">Modul Kasir POS</span>
-                <span class="text-slate-400 group-hover:text-amber-600 transition"></span>
             </div>
             <h2 class="text-base font-bold text-slate-900">Pembayaran Denda Member</h2>
             <p class="text-xs text-slate-500 mt-1 leading-relaxed">
@@ -125,10 +157,9 @@
             </p>
         </a>
 
-        <a href="{{ route('admin.premium.monitoring') }}" class="group bg-white rounded-2xl border border-slate-200 p-5 hover:border-emerald-400 hover:shadow-sm transition">
+        <a href="{{ route('admin.premium.monitoring') }}" class="group bg-white rounded-2xl border border-slate-200 p-5 hover:border-indigo-400 hover:shadow-sm transition">
             <div class="flex items-center justify-between mb-2">
-                <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Modul Read-Only</span>
-                <span class="text-slate-400 group-hover:text-emerald-600 transition"></span>
+                <span class="text-xs font-bold uppercase tracking-wider text-indigo-600">Modul Read-Only</span>
             </div>
             <h2 class="text-base font-bold text-slate-900">Monitoring Langganan Premium</h2>
             <p class="text-xs text-slate-500 mt-1 leading-relaxed">
@@ -144,7 +175,6 @@
             <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
                 <div>
                     <h2 class="text-sm font-bold text-slate-900">Peminjaman Terlambat</h2>
-                    {{-- <p class="text-xs text-slate-400">Tarif denda keterlambatan: Rp 5.000 / hari</p> --}}
                 </div>
                 <a href="{{ route('denda.create') }}" class="text-xs font-semibold text-blue-600 hover:underline">Pembayaran Denda</a>
             </div>
@@ -198,7 +228,6 @@
             <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
                 <div>
                     <h2 class="text-sm font-bold text-slate-900">Log Langganan Premium</h2>
-                    {{-- <p class="text-xs text-slate-400">Read-Only</p> --}}
                 </div>
                 <a href="{{ route('admin.premium.monitoring') }}" class="text-xs font-semibold text-blue-600 hover:underline">Lihat Semua</a>
             </div>

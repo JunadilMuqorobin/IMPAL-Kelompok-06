@@ -8,7 +8,7 @@
         $isPremium = $member->isPremium || $member->tipeMember === 'Premium';
     @endphp
 
-    <a href="{{ route('member.books.index') }}" class="text-sm text-blue-600 font-semibold hover:underline">← Kembali ke katalog</a>
+    <a href="{{ route('member.books.index') }}" class="text-sm text-blue-600 font-semibold hover:underline">Kembali</a>
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-4">
         <div class="lg:col-span-2 space-y-6">
@@ -21,15 +21,21 @@
                         <p class="text-sm text-slate-500 mt-1">Oleh: {{ $buku->pengarang }}</p>
                     </div>
                     <span class="px-3 py-1.5 text-xs font-bold rounded-full
-                        {{ $buku->status === 'Tersedia' ? 'bg-emerald-100 text-emerald-700' : ($buku->status === 'Dipinjam' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700') }}">
-                        {{ $buku->status }}
+                        {{ $buku->stok_tersedia > 0 ? 'bg-emerald-100 text-emerald-700' : ($buku->status === 'Dibooking' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700') }}">
+                        {{ $buku->stok_tersedia > 0 ? 'Tersedia (' . $buku->stok_tersedia . ' eksemplar)' : $buku->status }}
                     </span>
                 </div>
 
-                <div class="grid grid-cols-3 gap-4 mt-6 pt-6 border-t border-slate-100">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-6 border-t border-slate-100">
                     <div>
                         <p class="text-[11px] font-semibold text-slate-400 uppercase">ID Buku</p>
                         <p class="text-sm font-bold text-slate-800 font-mono">{{ $buku->idBuku }}</p>
+                    </div>
+                    <div>
+                        <p class="text-[11px] font-semibold text-slate-400 uppercase">Stok Tersedia</p>
+                        <p class="text-sm font-bold {{ $buku->stok_tersedia > 0 ? 'text-emerald-600' : 'text-rose-600' }}">
+                            {{ $buku->stok_tersedia }} / {{ $buku->stok }} eksemplar
+                        </p>
                     </div>
                     <div>
                         <p class="text-[11px] font-semibold text-slate-400 uppercase">Rating Buku</p>
@@ -52,42 +58,69 @@
                                 @endif
                             </p>
                         </div>
-                    @elseif($buku->status === 'Tersedia')
-                        <p class="text-sm text-emerald-700 font-semibold mb-3">✓ Buku ini tersedia untuk dipinjam.</p>
+                    @elseif($pengajuanPendingSaya)
+                        <div class="p-4 rounded-2xl bg-amber-50 border border-amber-200 space-y-3">
+                            <div class="space-y-1">
+                                <span class="px-2.5 py-0.5 bg-amber-500 text-white text-[10px] font-bold rounded-full uppercase">Menunggu Konfirmasi Admin</span>
+                                <p class="text-sm font-bold text-amber-900">Pengajuan Peminjaman Anda Sedang Diproses</p>
+                                <p class="text-xs text-amber-800">
+                                    ID Pengajuan: <strong class="font-mono">{{ $pengajuanPendingSaya->idPeminjaman }}</strong>. Silakan datang ke meja layanan perpustakaan agar Admin mengonfirmasi peminjaman dan menyerahkan buku fisik.
+                                </p>
+                            </div>
+                            <form method="POST" action="{{ route('member.borrows.cancel', $pengajuanPendingSaya->idPeminjaman) }}" onsubmit="return confirm('Batalkan pengajuan peminjaman ini?')">
+                                @csrf
+                                <button type="submit" class="text-xs font-semibold text-rose-600 hover:underline">Batalkan Pengajuan</button>
+                            </form>
+                        </div>
+                    @elseif($myBooking && $myBooking->isReadyToClaim())
+                        <div class="p-4 bg-amber-50 border border-amber-200 rounded-2xl space-y-3">
+                            <div class="space-y-1">
+                                <span class="px-2.5 py-0.5 bg-amber-500 text-white text-[10px] font-bold rounded-full uppercase">Prioritas Giliran Anda</span>
+                                <p class="text-sm font-bold text-amber-900">Eksemplar buku sudah tersedia untuk Anda ambil!</p>
+                                <p class="text-xs text-amber-800">
+                                    Konfirmasi pengambilan dalam 24 jam paling lambat <strong>{{ $myBooking->batasAmbil->format('d M Y, H:i') }}</strong>, atau hak prioritas otomatis dialihkan ke antrean berikutnya.
+                                </p>
+                            </div>
+                            <form method="POST" action="{{ route('member.bookings.claim', $myBooking->idBooking) }}">
+                                @csrf
+                                <button type="submit" class="px-5 py-2.5 bg-amber-600 text-white text-sm font-semibold rounded-xl hover:bg-amber-700">Ambil Buku Sekarang</button>
+                            </form>
+                        </div>
+                    @elseif($myBooking)
+                        <div class="p-4 bg-blue-50 border border-blue-200 rounded-2xl space-y-1">
+                            <p class="text-sm font-bold text-blue-800">Anda berada di antrean reservasi #{{ $myBooking->posisiAntrian }}</p>
+                            <p class="text-xs text-blue-700">
+                                Saat salah satu peminjam mengembalikan buku dan giliran Anda tiba, Anda memiliki waktu <strong>24 jam</strong> untuk mengonfirmasi pengambilan.
+                            </p>
+                        </div>
+                    @elseif($buku->stok_tersedia > 0)
+                        <p class="text-sm text-emerald-700 font-semibold mb-1">
+                            ✓ Tersedia {{ $buku->stok_tersedia }} dari {{ $buku->stok }} eksemplar di rak perpustakaan.
+                        </p>
+                        <p class="text-xs text-slate-500 mb-3">
+                            Setelah menekan tombol pinjam, silakan datang ke perpustakaan untuk konfirmasi pengambilan buku kepada Admin.
+                        </p>
                         <form method="POST" action="{{ route('member.books.borrow', $buku->idBuku) }}">
                             @csrf
                             <button type="submit" class="px-5 py-3 bg-blue-600 text-white text-sm font-semibold rounded-xl hover:bg-blue-700">Pinjam Buku Ini</button>
                         </form>
-                    @elseif($buku->status === 'Dipinjam')
-                        <p class="text-sm text-blue-700 font-semibold mb-3">Buku sedang dipinjam member lain. Anda dapat masuk antrean reservasi (khusus Premium).</p>
+                    @else
+                        <p class="text-sm text-blue-700 font-semibold mb-1">
+                            Semua eksemplar ({{ $buku->stok }} buku) sedang dipinjam atau dialokasikan untuk antrean.
+                        </p>
+                        <p class="text-xs text-slate-500 mb-3">
+                            Antrean reservasi aktif saat ini: <strong>{{ $jumlahAntrean }} orang</strong>.
+                        </p>
                         <div class="flex flex-wrap gap-2">
-                            @if($isPremium && ! $myBooking)
+                            @if($isPremium)
                                 <form method="POST" action="{{ route('member.books.reserve', $buku->idBuku) }}">
                                     @csrf
                                     <button type="submit" class="px-5 py-3 bg-amber-500 text-white text-sm font-semibold rounded-xl hover:bg-amber-600">Reservasi Buku</button>
                                 </form>
-                            @elseif(! $isPremium)
+                            @else
                                 <span class="px-4 py-3 bg-slate-100 text-slate-500 text-xs font-semibold rounded-xl">🔒 Reservasi khusus member Premium</span>
-                            @elseif($myBooking)
-                                <span class="px-4 py-3 bg-blue-50 text-blue-700 text-xs font-semibold rounded-xl">Anda berada di antrean reservasi.</span>
                             @endif
                         </div>
-                    @else
-                        <p class="text-sm text-amber-700 font-semibold mb-3">Buku sedang dalam masa pengambilan reservasi.</p>
-                        @if($myBooking && $firstBooking && $firstBooking->idBooking === $myBooking->idBooking)
-                            <div class="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-3">
-                                <p class="text-sm font-bold text-amber-800">Anda berada di posisi pertama antrean!</p>
-                                <p class="text-xs text-amber-700">Ambil buku paling lambat tanggal {{ $deadline ? $deadline->format('d M Y') : '-' }}.</p>
-                                <form method="POST" action="{{ route('member.bookings.claim', $myBooking->idBooking) }}">
-                                    @csrf
-                                    <button type="submit" class="px-5 py-2.5 bg-amber-600 text-white text-sm font-semibold rounded-xl hover:bg-amber-700">Ambil Buku Sekarang</button>
-                                </form>
-                            </div>
-                        @elseif($myBooking)
-                            <p class="text-sm text-slate-600">Antrean Anda: <strong>#{{ $myBooking->posisiAntrian }}</strong>. Tunggu hingga giliran Anda.</p>
-                        @else
-                            <p class="text-sm text-slate-600">Antrean sedang diproses. Reservasi baru tidak dapat dibuat.</p>
-                        @endif
                     @endif
 
                     @if($myBooking)
